@@ -129,7 +129,10 @@ test("安卓悬浮框：状态快照汇总运行/暂停/启动数据与账号详
     run: true,
     pickups: [{ t: 1, name: "光明之印碎片" }]
   });
-  await rpc("acc1", "POST", "/api/log", [{ level: "info", msg: "点击怪物" }]);
+  await rpc("acc1", "POST", "/api/log", [
+    { level: "info", msg: "点击怪物" },
+    { level: "warn", msg: "自动刷新" }
+  ]);
 
   let data = JSON.parse(w.__hubOverlayData());
   assert.equal(data.total, 2);
@@ -141,7 +144,9 @@ test("安卓悬浮框：状态快照汇总运行/暂停/启动数据与账号详
   assert.equal(data.accounts[0].mp, 15);
   assert.equal(data.accounts[0].statusText, "运行中");
   assert.equal(data.accounts[0].pickups, 1);
-  assert.equal(data.accounts[0].log, "点击怪物");
+  assert.equal(data.accounts[0].log.msg, "自动刷新");
+  assert.equal(data.accounts[0].log.level, "warn");
+  assert.equal(typeof data.accounts[0].log.t, "number");
 
   await rpc("acc1", "POST", "/api/state", {
     room: "广场",

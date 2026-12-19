@@ -683,8 +683,8 @@
         Object.keys(pick.counts).forEach(function (k) { pickupTotal += num(pick.counts[k], 0); });
       }
       var lg = logs[a.id];
-      var lastLog = lg && lg.length ? String(lg[lg.length - 1].msg || "") : "";
-      if (lastLog.length > 90) lastLog = lastLog.slice(0, 90);
+      var lastLog = lg && lg.length ? lg[lg.length - 1] : null;
+      var lastLogMessage = lastLog ? String(lastLog.msg || "") : "";
       return {
         id: a.id,
         label: a.label || a.id || "账号",
@@ -700,7 +700,7 @@
         mp: mp,
         mpMax: mpMax,
         pickups: pickupTotal,
-        log: lastLog
+        log: lastLog ? { t: num(lastLog.t, 0), level: String(lastLog.level || "info"), msg: lastLogMessage } : null
       };
     });
     var running = 0, paused = 0, starting = 0, stopped = 0, error = 0;

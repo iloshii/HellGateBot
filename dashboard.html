@@ -3243,9 +3243,9 @@
     };
     if (serverSer) body.ser = serverSer;
     if (serverSer && serverName) body.serverName = serverName;
+    $("#dlg-add").close();
     api("/api/accounts", { method: "POST", body: body })
       .then(function (acc) {
-        $("#dlg-add").close();
         SEL = acc.id;
         localStorage.setItem("dybot.selected", acc.id);
         if (f.get("autoStart") === "on") {

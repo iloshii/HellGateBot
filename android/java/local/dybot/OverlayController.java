@@ -25,6 +25,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * 最小化后显示的系统悬浮框：可拖动，点击收起框展开，展开后可查看账号状态/房间/血蓝/拾取/最近日志。
@@ -454,18 +457,28 @@ class OverlayController {
         detailView.setPadding(0, dp(3), 0, 0);
         copy.addView(detailView);
 
-        String log = a.optString("log", "");
-        if (log.length() > 0) {
-            TextView logView = makeText(9, C_SUBTLE, false);
-            logView.setText(log);
-            logView.setSingleLine(true);
-            logView.setEllipsize(TextUtils.TruncateAt.END);
-            logView.setPadding(0, dp(2), 0, 0);
-            copy.addView(logView);
+        JSONObject log = a.optJSONObject("log");
+        if (log != null) {
+            String message = log.optString("msg", "");
+            if (message.length() > 0) {
+                String timestamp = formatLogTime(log.optLong("t", 0));
+                String level = log.optString("level", "info");
+                int logColor = "error".equals(level) ? 0xFFFF8B91 : ("warn".equals(level) ? 0xFFF6C879 : ("info".equals(level) ? 0xFFBEC4D0 : C_SUBTLE));
+                TextView logView = makeText(9, logColor, false);
+                logView.setText(timestamp.length() > 0 ? timestamp + " " + message : message);
+                logView.setSingleLine(true);
+                logView.setEllipsize(TextUtils.TruncateAt.END);
+                logView.setPadding(0, dp(2), 0, 0);
+                copy.addView(logView);
+            }
         }
 
         row.addView(copy);
         return row;
+    }
+    private static String formatLogTime(long timestamp) {
+        if (timestamp <= 0) return "";
+        return new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date(timestamp));
     }
 
     private static int accountPriority(JSONObject a) {
