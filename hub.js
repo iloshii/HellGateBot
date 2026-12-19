@@ -261,19 +261,8 @@ function startHub(opts) {
     };
   }
   if (!accounts) {
-    accounts = [
-      {
-        id: "acc1",
-        label: "天秤区",
-        uid: "",
-        pwd: "",
-        ser: "ser21",
-        enabled: false,
-        headless: true,
-        profileId: "default",
-        overrides: offAccountOverrides()
-      }
-    ];
+    accounts = [];
+    selectedId = null;
     accountsDirty = true;
   }
   for (const a of accounts) {

@@ -1104,6 +1104,7 @@
   }
 
   function handleBattle(st) {
+    if (farm.fight === false && routeStays()) return stayInRoom();
     /* 真正的战斗界面一定有「逃跑」；只剩战斗日志时不要乱点（会点到导航栏的功能） */
     if (!hasLabel("逃跑")) return Promise.resolve(false);
     /* 关闭战斗：不点技能也不逃跑，战斗交给游戏/玩家处理，机器人只等它结束 */

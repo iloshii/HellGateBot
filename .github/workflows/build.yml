@@ -63,6 +63,9 @@ jobs:
           packages: "platforms;android-34 build-tools;34.0.0"
       - run: npm ci
       - run: DYBOT_JDK="$JAVA_HOME" DYBOT_SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}" npm run dist:android
+        env:
+          DYBOT_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DYBOT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: HellGateBot-Android

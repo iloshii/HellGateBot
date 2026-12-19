@@ -191,6 +191,15 @@ test("不移动模式检测不到可点的查看按钮时写出诊断日志", as
   assert.ok(h.messages.some((msg) => msg.includes("未检测到可点击的「查看/察看」按钮")));
 });
 
+test("不移动模式在战斗中也点击察看并写日志", async () => {
+  const h = await setup({ farm: { fight: false, routeMode: "stay", route: [] } });
+  h.scene("[怪物]命50/100", ["察看"]);
+  await h.tick();
+  h.flush();
+  assert.deepEqual(h.clicks, ["察看"]);
+  assert.ok(h.messages.some((msg) => msg.includes("不移动模式点击「察看」")));
+});
+
 test("空路线即使旧配置仍为循环模式也不会选择首个出口", async () => {
   const h = await setup({ farm: { fight: false, routeMode: "loop", route: [] } });
   h.scene("你站在「石牢一」", "东", ["石牢二"], ["查看"]);

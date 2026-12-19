@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 /* Android 版 hub 跑在仪表盘 WebView 里，这里用最小 shim 在 Node 里验证接口语义 */
-function makeHub(native, store = new Map(), setItem = (key, value) => store.set(key, String(value))) {
+function makeHub(native, store = new Map(), setItem = (key, value) => store.set(key, String(value)), seedAccounts = true) {
+  if (seedAccounts && !store.has("dybot.accounts") && !store.has("dybot.profiles") && !store.has("dybot.picked")) {
+    store.set("dybot.accounts", JSON.stringify({ accounts: [{
+      id: "acc1", label: "测试账号", uid: "", pwd: "", ser: "ser21",
+      enabled: false, headless: true, profileId: "default", overrides: {}, run: true
+    }], selectedId: "acc1" }));
+  }
   const localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem,
@@ -46,13 +52,11 @@ test("安卓 hub：初始化、建账号、配置版本、启动下发凭据", a
     hubReply: (id, ok, json) => calls.push(["hubReply", id, ok, json]),
     serverCfg: () => JSON.stringify({ ser21: { name: "天秤区", url: "ws://x" } })
   };
-  const w = makeHub(native);
+  const w = makeHub(native, new Map(), undefined, false);
   await w.__hubReady;
 
   const list = await w.__hubApi("/api/accounts");
-  assert.equal(list.length, 1);
-  assert.equal(list[0].id, "acc1");
-  assert.equal(list[0].status, "stopped");
+  assert.deepEqual(list, []);
 
   const made = await w.__hubApi("/api/accounts", {
     method: "POST",
@@ -66,11 +70,11 @@ test("安卓 hub：初始化、建账号、配置版本、启动下发凭据", a
     /duplicate uid/
   );
 
-  const cfg1 = await w.__hubApi("/api/accounts/acc1/config");
+  const cfg1 = await w.__hubApi(`/api/accounts/${made.id}/config`);
   const v1 = cfg1.version;
   const farm = Object.assign({}, cfg1.effective.farm, { route: ["南", "北"] });
-  await w.__hubApi("/api/accounts/acc1/config", { method: "PUT", body: { farm } });
-  const cfg2 = await w.__hubApi("/api/accounts/acc1/config");
+  await w.__hubApi(`/api/accounts/${made.id}/config`, { method: "PUT", body: { farm } });
+  const cfg2 = await w.__hubApi(`/api/accounts/${made.id}/config`);
   assert.ok(cfg2.version > v1);
   assert.deepEqual(cfg2.effective.farm.route, ["南", "北"]);
 
@@ -81,7 +85,7 @@ test("安卓 hub：初始化、建账号、配置版本、启动下发凭据", a
   assert.equal(start[1].ser, "ser21");
 
   /* 机器人经原生桥取配置 */
-  await w.__hubRpc({ acct: "acc1", method: "GET", path: "/api/config", body: null, id: "7" });
+  await w.__hubRpc({ acct: made.id, method: "GET", path: "/api/config", body: null, id: "7" });
   const reply = calls.find((c) => c[0] === "hubReply");
   assert.equal(reply[1], "7");
   assert.equal(reply[2], "true");
@@ -89,19 +93,19 @@ test("安卓 hub：初始化、建账号、配置版本、启动下发凭据", a
   assert.deepEqual(payload.effective.farm.route, ["南", "北"]);
 
   /* 状态与日志 */
-  await w.__hubRpc({ acct: "acc1", method: "POST", path: "/api/state", body: JSON.stringify({ room: "石牢八" }), id: "8" });
-  await w.__hubRpc({ acct: "acc1", method: "POST", path: "/api/log", body: JSON.stringify([{ level: "info", msg: "hi" }]), id: "9" });
-  const entries = (await w.__hubApi("/api/log?acct=acc1&since=0")).entries;
+  await w.__hubRpc({ acct: made.id, method: "POST", path: "/api/state", body: JSON.stringify({ room: "石牢八" }), id: "8" });
+  await w.__hubRpc({ acct: made.id, method: "POST", path: "/api/log", body: JSON.stringify([{ level: "info", msg: "hi" }]), id: "9" });
+  const entries = (await w.__hubApi("/api/log?acct=" + encodeURIComponent(made.id) + "&since=0")).entries;
   assert.equal(entries.length, 1);
   assert.equal(entries[0].msg, "hi");
 
-  const st = (await w.__hubApi("/api/accounts")).find((a) => a.id === "acc1");
+  const st = (await w.__hubApi("/api/accounts")).find((a) => a.id === made.id);
   assert.equal(st.state.room, "石牢八");
 
   /* 控制返回的 version/run */
-  const ctrl = await w.__hubApi("/api/accounts/acc1/control", { method: "POST", body: { action: "pause" } });
+  const ctrl = await w.__hubApi("/api/accounts/" + encodeURIComponent(made.id) + "/control", { method: "POST", body: { action: "pause" } });
   assert.equal(ctrl, true);
-  await w.__hubRpc({ acct: "acc1", method: "GET", path: "/api/control", body: null, id: "10" });
+  await w.__hubRpc({ acct: made.id, method: "GET", path: "/api/control", body: null, id: "10" });
 
   const lifeCalls = calls.length;
   const lifePath = `/api/accounts/${made.id}/control`;

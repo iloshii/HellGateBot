@@ -27,6 +27,9 @@ const run = (cmd, args, opts = {}) => {
 
 const sys = (n) => (process.platform === "win32" ? n + ".exe" : n);
 const bat = (n) => (process.platform === "win32" ? n + ".bat" : n);
+const packageInfo = JSON.parse(fs.readFileSync("../package.json", "utf8"));
+const [versionMajor, versionMinor, versionPatch] = packageInfo.version.split(".").map(Number);
+const versionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch;
 
 fs.mkdirSync("assets/bot", { recursive: true });
 fs.mkdirSync("dist", { recursive: true });
@@ -53,7 +56,7 @@ run(path.join(BT, sys("aapt2")), [
   "-I", AJAR, "--manifest", "AndroidManifest.xml",
   "-A", "assets",
   "--min-sdk-version", "24", "--target-sdk-version", "34",
-  "--version-code", "1", "--version-name", "1.0.0",
+  "--version-code", String(versionCode), "--version-name", packageInfo.version,
   "build/res.zip"
 ]);
 
@@ -85,19 +88,34 @@ with zipfile.ZipFile("build/app-with-dex.apk", "a", zipfile.ZIP_DEFLATED) as z:
     z.write("build/dex/classes.dex", "classes.dex")
 `]);
 
-// 7) 对齐 + 签名
+// 7) 对齐 + 签名。CI 必须使用固定的发布密钥。
 run(path.join(BT, sys("zipalign")), ["-f", "4", "build/app-with-dex.apk", "build/app-aligned.apk"]);
-if (!fs.existsSync("debug.keystore")) {
-  run(path.join(JDK, "bin", sys("keytool")), [
-    "-genkeypair", "-keystore", "debug.keystore", "-storepass", "android",
-    "-alias", "androiddebugkey", "-keypass", "android", "-keyalg", "RSA",
-    "-keysize", "2048", "-validity", "10000",
-    "-dname", "CN=DyBot, OU=local, O=local, L=local, ST=local, C=CN"
-  ]);
+let keystorePath;
+let keystorePassword;
+let keyAlias;
+if (process.env.DYBOT_KEYSTORE_BASE64 && process.env.DYBOT_KEYSTORE_PASSWORD) {
+  keystorePath = path.join("build", "release.keystore");
+  fs.writeFileSync(keystorePath, Buffer.from(process.env.DYBOT_KEYSTORE_BASE64, "base64"), { mode: 0o600 });
+  keystorePassword = process.env.DYBOT_KEYSTORE_PASSWORD;
+  keyAlias = "dybot-release";
+} else if (process.env.GITHUB_ACTIONS === "true") {
+  throw new Error("Android release signing secrets are required");
+} else {
+  keystorePath = "debug.keystore";
+  keystorePassword = "android";
+  keyAlias = "androiddebugkey";
+  if (!fs.existsSync(keystorePath)) {
+    run(path.join(JDK, "bin", sys("keytool")), [
+      "-genkeypair", "-keystore", keystorePath, "-storepass", keystorePassword,
+      "-alias", keyAlias, "-keypass", keystorePassword, "-keyalg", "RSA",
+      "-keysize", "2048", "-validity", "10000",
+      "-dname", "CN=DyBot, OU=local, O=local, L=local, ST=local, C=CN"
+    ]);
+  }
 }
 run(path.join(BT, bat("apksigner")), [
-  "sign", "--ks", "debug.keystore", "--ks-pass", "pass:android",
-  "--key-pass", "pass:android",
+  "sign", "--ks", keystorePath, "--ks-pass", "pass:" + keystorePassword,
+  "--ks-key-alias", keyAlias, "--key-pass", "pass:" + keystorePassword,
   "--out", "dist/HellGateBot-android.apk", "build/app-aligned.apk"
 ]);
 

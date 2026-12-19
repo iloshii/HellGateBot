@@ -729,12 +729,9 @@
       .catch(function () { })
       .then(function () {
         ensureDefaults();
-        if (!hasAccounts) {
-          accounts.push({
-            id: "acc1", label: "默认账号", uid: "", pwd: "", ser: "ser21",
-            enabled: false, headless: true, profileId: "default", overrides: offAccountOverrides(), run: true
-          });
-          saveAcc();
+        if (!accounts.length) {
+          selectedId = null;
+          if (!hasAccounts) saveAcc();
         }
       });
   }

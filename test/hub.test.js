@@ -281,6 +281,16 @@ test("新账号默认配置所有勾选项都关闭，且不改变默认方案",
   assert.ok(fullDefault.body.rules.some((r) => r.enabled === true));
 });
 
+test("首次启动不创建占位空账号", async (t) => {
+  const { dataDir, accountsFile } = fixture(t);
+  fs.rmSync(accountsFile, { force: true });
+  const hub = await startHub({ dataDir });
+  t.after(() => hub.close());
+  const accounts = await api(hub, "/api/accounts");
+  assert.deepEqual(accounts.body, []);
+  assert.deepEqual(diskJson(accountsFile).accounts, []);
+});
+
 test("desktop mirror isolates accounts and serves only the bot API", async (t) => {
   const { dataDir, accountsFile, alpha, beta } = fixture(t);
   const hub = await startHub({ dataDir });
