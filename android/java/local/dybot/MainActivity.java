@@ -457,6 +457,7 @@ public class MainActivity extends Activity {
         GameClient client = new GameClient(bridge);
         bridge.client = client;
         v.setWebViewClient(client);
+        games.put(acct, v);
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
         v.setVisibility(View.GONE);
         syncBackgroundService();
