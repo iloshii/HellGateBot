@@ -1,0 +1,2301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>地狱之门挂机控制台</title>
+<style>
+  :root {
+    --bg: #0a0e16;
+    --bg-2: #0e1420;
+    --panel: #111927;
+    --border: rgba(148, 163, 184, .16);
+    --border-2: rgba(148, 163, 184, .30);
+    --text: #e7edf7;
+    --muted: #8a97ad;
+    --accent: #5b8cff;
+    --accent-2: #8b5cf6;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #f87171;
+    --radius: 14px;
+    --shadow: 0 16px 40px rgba(0, 0, 0, .45);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(1100px 600px at 88% -10%, rgba(91, 140, 255, .12), transparent 60%),
+      radial-gradient(900px 520px at -10% 110%, rgba(139, 92, 246, .10), transparent 60%);
+  }
+  ::selection { background: rgba(91, 140, 255, .35); }
+  ::placeholder { color: #5b677a; }
+
+  /* ---------- scrollbars ---------- */
+  * { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, .24) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, .22); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, .4); background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---------- controls ---------- */
+  button {
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, .10);
+    padding: 7px 12px;
+    border-radius: 10px;
+    line-height: 1.25;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background .15s, border-color .15s, box-shadow .15s, transform .05s, color .15s;
+  }
+  button:hover { background: rgba(148, 163, 184, .18); border-color: var(--border-2); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid rgba(91, 140, 255, .65); outline-offset: 2px; }
+  button.primary {
+    background: linear-gradient(180deg, #6b93ff, #4f7bff);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(79, 123, 255, .32);
+  }
+  button.primary:hover { background: linear-gradient(180deg, #7b9fff, #5c86ff); }
+  button.danger { color: #fca5a5; border-color: rgba(248, 113, 113, .32); background: rgba(248, 113, 113, .08); }
+  button.danger:hover { background: rgba(248, 113, 113, .18); border-color: rgba(248, 113, 113, .5); }
+  button.sm { padding: 4px 9px; font-size: 12px; border-radius: 8px; }
+  button.ghost { background: transparent; }
+
+  input, select {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background-color: rgba(8, 12, 20, .55);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 11px;
+    width: 100%;
+    min-width: 0;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
+  }
+  input:hover, select:hover { border-color: var(--border-2); }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91, 140, 255, .18); background-color: rgba(8, 12, 20, .78); }
+  input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0; flex: none; accent-color: var(--accent); }
+  input[type="number"] { font-variant-numeric: tabular-nums; }
+  input[type="range"] { padding: 0; border: none; background: transparent; box-shadow: none; height: 22px; accent-color: var(--accent); }
+  input[type="range"]:focus { box-shadow: none; }
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 28px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a97ad' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+  select option { background: #121a2a; color: var(--text); }
+
+  .muted { color: var(--muted); font-size: 12px; }
+  .grow { flex: 1; }
+
+  /* ---------- app shell: topbar + account strip + workspace + log dock ---------- */
+  #app { position: relative; z-index: 1; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+
+  .topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 18px;
+    padding-top: max(10px, env(safe-area-inset-top));
+    min-height: 56px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10, 14, 22, .76);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: #fff;
+    background: linear-gradient(135deg, #5b8cff, #8b5cf6);
+    box-shadow: 0 6px 18px rgba(91, 140, 255, .35);
+  }
+  .logo svg { width: 20px; height: 20px; }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .02em; white-space: nowrap; }
+  #summary {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, .06);
+    white-space: nowrap;
+  }
+  .top-actions { margin-left: auto; display: flex; gap: 8px; }
+
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* ---------- account strip (horizontal) ---------- */
+  #left {
+    flex: none;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    border-bottom: 1px solid var(--border);
+    background: rgba(12, 17, 27, .62);
+  }
+  #left .pane-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 10px 10px;
+    border-right: 1px solid var(--border);
+  }
+  .pane-title {
+    font-size: 11px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 650;
+  }
+  #left .pane-title { writing-mode: vertical-rl; letter-spacing: .3em; }
+  #acclist {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  #acclist > .muted { padding: 14px 6px; white-space: nowrap; }
+
+  .acc {
+    border: 1px solid var(--border);
+    background: rgba(17, 24, 38, .72);
+    border-radius: 12px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  #acclist .acc { flex: none; width: 224px; gap: 6px; padding: 9px 10px; }
+  .acc[data-id] { cursor: pointer; }
+  .acc[data-id]:hover { border-color: var(--border-2); background: rgba(22, 31, 49, .85); }
+  .acc.sel { border-color: rgba(91, 140, 255, .68); background: linear-gradient(180deg, rgba(91, 140, 255, .16), rgba(91, 140, 255, .05)); box-shadow: 0 0 0 3px rgba(91, 140, 255, .12); }
+  .acc .row { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; }
+  .acc .row b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #acclist .acc .row b { max-width: 110px; }
+  .acc .row .muted { font-size: 11px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  #acclist .acts .sm { flex: 1 1 auto; padding: 5px 4px; text-align: center; }
+  .badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, .14);
+    color: var(--warn);
+    border: 1px solid rgba(251, 191, 36, .3);
+    white-space: nowrap;
+  }
+
+  /* ---------- workspace ---------- */
+  #mid { flex: 1; min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+  .tabs-wrap { padding: 12px 22px 0; flex: none; }
+  .tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
+    background: rgba(17, 24, 38, .78);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .tabs button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none;
+  }
+  .tabs button:hover { color: var(--text); background: rgba(148, 163, 184, .08); border-color: transparent; }
+  .tabs button.on { color: #fff; background: linear-gradient(180deg, rgba(91, 140, 255, .96), rgba(79, 110, 240, .96)); box-shadow: 0 4px 12px rgba(79, 110, 240, .32); }
+  #tabbody {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    padding: 14px 22px 24px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-content: start;
+    align-items: start;
+  }
+  #tabbody > .rowline,
+  #tabbody > #rules-list,
+  #tabbody > .card:only-child,
+  #tabbody > .card:has(+ #rules-list) { grid-column: 1 / -1; }
+
+  /* ---------- cards & form layout ---------- */
+  .card {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .014));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin: 0;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .03);
+  }
+  .card > * + * { margin-top: 8px; }
+  .card > b { display: block; font-size: 14px; font-weight: 650; }
+  .card.rule { border-left: 3px solid rgba(91, 140, 255, .55); }
+  #rules-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .rowline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+  .f > span { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .f > span b { color: var(--text); }
+  .c { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; user-select: none; min-width: 0; }
+  .c input[type="checkbox"] { margin: 0; }
+  .kv { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 7px 14px; align-items: start; font-size: 13px; }
+  .kv > div { min-width: 0; overflow-wrap: anywhere; }
+  .kv > div:nth-child(odd) { color: var(--muted); }
+  .bar { height: 6px; background: rgba(148, 163, 184, .16); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #34d399, #22d3ee); }
+
+  .sec { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+  .sec > * + * { margin-top: 8px; }
+  .sech { font-size: 12px; font-weight: 650; color: var(--text); letter-spacing: .03em; }
+  #route-list > .rowline + .rowline, #skill-map > .rowline + .rowline { margin-top: 6px; }
+
+  /* ---------- keyword editor ---------- */
+  .kw-field { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+  .kw-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+  .kw-add-row { display: flex; gap: 6px; align-items: center; }
+  .kw-add-row .kw-input { flex: 1; }
+  .kw-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .kw-empty { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+  .kw-item { border: 1px solid var(--border); border-radius: 10px; background: rgba(148, 163, 184, .05); overflow: hidden; transition: border-color .15s, background .15s; }
+  .kw-item[open] { border-color: rgba(91, 140, 255, .45); background: rgba(91, 140, 255, .06); }
+  .kw-item summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 13px; user-select: none; }
+  .kw-item summary::-webkit-details-marker { display: none; }
+  .kw-item summary::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; transition: transform .15s; }
+  .kw-item[open] summary::before { content: "▾"; color: var(--accent); }
+  .kw-item-word { font-weight: 550; word-break: break-all; }
+  .kw-item-body { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px 10px 28px; font-size: 12px; color: var(--muted); }
+  .kw-item-body b { color: var(--text); }
+
+  /* ---------- log dock (bottom) ---------- */
+  #right {
+    flex: none;
+    height: clamp(140px, 22vh, 210px);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-top: 1px solid var(--border);
+    background: rgba(12, 17, 27, .62);
+  }
+  .log-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); flex: none; }
+  .log-head b { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+  #logacct { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #logs { flex: 1; overflow-y: auto; padding: 8px 14px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.6; color: #b7c2d6; overflow-wrap: anywhere; }
+  #logs > div { padding: 1px 0; }
+  #logs .lv-warn { color: var(--warn); }
+  #logs .lv-error { color: var(--err); }
+  #logs .lv-info { color: #b7c2d6; }
+
+  /* ---------- mobile nav ---------- */
+  #mnav { display: none; }
+
+  /* ---------- dialogs & toast ---------- */
+  dialog {
+    margin: auto;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: #111a2b;
+    color: var(--text);
+    padding: 20px;
+    width: min(520px, 92vw);
+    max-height: 86vh;
+    overflow: auto;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, .55);
+  }
+  dialog::backdrop { background: rgba(3, 7, 18, .62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  dialog h3 { font-size: 16px; font-weight: 650; }
+  dialog .muted { font-size: 12px; line-height: 1.7; }
+  dialog ul { margin: 0; padding-left: 18px; }
+  dialog li { margin: 4px 0; }
+  dialog code { background: rgba(148, 163, 184, .16); padding: 1px 5px; border-radius: 5px; font-family: var(--mono); font-size: 11px; }
+  dialog label.f { margin-bottom: 8px; }
+  dialog label.c { margin: 6px 0; }
+
+  #toast {
+    display: none;
+    position: fixed;
+    z-index: 100;
+    left: 50%;
+    bottom: calc(26px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    max-width: min(92vw, 480px);
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: #162033;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    font-size: 13px;
+  }
+
+  /* ---------- tablet / phone ---------- */
+  @media (max-width: 860px) {
+    .topbar {
+      flex-wrap: wrap;
+      row-gap: 6px;
+      padding: 8px 12px;
+      padding-top: max(8px, env(safe-area-inset-top));
+      min-height: 0;
+      gap: 8px;
+    }
+    .logo { width: 30px; height: 30px; border-radius: 9px; }
+    .logo svg { width: 17px; height: 17px; }
+    .brand h1 { font-size: 14px; }
+    .top-actions { gap: 6px; }
+    .top-actions button { padding: 6px 9px; font-size: 12px; border-radius: 9px; }
+    #summary { order: 5; flex-basis: 100%; text-align: center; font-size: 11px; padding: 3px 8px; }
+
+    #left, #mid, #right { display: none; flex: 1; min-height: 0; width: 100%; border: none; background: transparent; height: auto; }
+    body[data-mview="left"] #left,
+    body[data-mview="mid"] #mid,
+    body[data-mview="right"] #right { display: flex; }
+
+    #left { flex-direction: column; }
+    #left .pane-head { border-right: none; padding: 12px 14px 8px; }
+    #left .pane-title { writing-mode: horizontal-tb; letter-spacing: .14em; }
+    #acclist { flex-direction: column; overflow-x: hidden; overflow-y: auto; padding: 0 12px 12px; }
+    #acclist .acc { width: auto; gap: 8px; padding: 10px 11px; }
+    #acclist .acc .row b { max-width: 150px; }
+
+    .tabs-wrap { padding: 10px 12px 0; }
+    .tabs { display: flex; width: 100%; }
+    #tabs button { flex: 1; padding: 8px 6px; font-size: 12px; text-align: center; }
+    #tabbody { grid-template-columns: 1fr; gap: 12px; padding: 12px 12px calc(22px + env(safe-area-inset-bottom)); }
+    #rules-list { grid-template-columns: 1fr; gap: 12px; }
+    #logs { padding: 8px 12px 14px; }
+
+    #mnav {
+      display: flex;
+      gap: 6px;
+      flex: none;
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+      background: rgba(10, 14, 22, .92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    #mnav button {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 8px 4px;
+      font-size: 11px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+    }
+    #mnav button svg { width: 18px; height: 18px; }
+    #mnav button.on { color: #fff; background: rgba(91, 140, 255, .16); border-color: rgba(91, 140, 255, .35); }
+    #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+    dialog { padding: 16px; }
+  }
+  @media (max-width: 640px) {
+    .brand h1 { display: none; }
+  }
+  @media (max-width: 560px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .kw-item-body { padding-left: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+
+  /* ---------- Mac 风格工作台覆盖层，保留原有 DOM、接口和事件 ---------- */
+  :root {
+    --bg: #0d0e12;
+    --bg-2: #151821;
+    --panel: rgba(28, 30, 36, .76);
+    --panel-strong: rgba(34, 36, 44, .95);
+    --border: rgba(255, 255, 255, .10);
+    --border-2: rgba(255, 255, 255, .18);
+    --text: #f5f5f7;
+    --muted: #9799a3;
+    --accent: #8c7bff;
+    --accent-2: #5f79ff;
+    --ok: #44d27a;
+    --warn: #f6b556;
+    --err: #ff6b72;
+    --radius: 17px;
+    --shadow: 0 24px 70px rgba(0, 0, 0, .35);
+  }
+  body {
+    background:
+      radial-gradient(circle at 72% 7%, rgba(93, 108, 255, .18), transparent 26rem),
+      radial-gradient(circle at 6% 84%, rgba(37, 184, 132, .10), transparent 28rem),
+      linear-gradient(135deg, #0d0e12 0%, #12141b 42%, #0b0d11 100%);
+  }
+  #app { padding: 14px; gap: 10px; }
+  .topbar {
+    position: relative;
+    min-height: 48px;
+    padding: 8px 16px 8px 82px;
+    gap: 14px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: rgba(20, 21, 26, .78);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .16);
+  }
+  .topbar::before {
+    content: "";
+    position: absolute;
+    left: 18px;
+    top: 19px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ff5f57;
+    box-shadow: 19px 0 #febc2e, 38px 0 #28c840;
+  }
+  .logo { width: 27px; height: 27px; border-radius: 8px; box-shadow: 0 6px 18px rgba(100, 108, 255, .35); }
+  .logo svg { width: 15px; height: 15px; }
+  .brand { gap: 9px; }
+  .brand h1 { font-size: 13px; letter-spacing: .01em; }
+  #summary { font-size: 11px; border: 0; background: transparent; padding: 4px 9px; }
+  .top-tabs { display: flex; gap: 3px; padding: 3px; margin: 0 auto; border: 1px solid var(--border); border-radius: 11px; background: rgba(255,255,255,.035); }
+  .top-tabs button { border: 0; padding: 6px 12px; border-radius: 8px; color: var(--muted); background: transparent; font-size: 11px; }
+  .top-tabs button:hover, .top-tabs button.active { color: var(--text); background: rgba(255,255,255,.10); border-color: transparent; }
+  .top-actions { gap: 7px; }
+  .top-actions button { font-size: 11px; padding: 7px 10px; border-radius: 9px; }
+  button { background: rgba(255,255,255,.045); border-color: var(--border); }
+  button:hover { background: rgba(255,255,255,.095); border-color: var(--border-2); }
+  button.primary { background: linear-gradient(135deg, rgba(68, 210, 122, .96), rgba(48, 173, 104, .96)); color: #0c2415; box-shadow: 0 8px 20px rgba(55, 201, 117, .20); }
+  button.primary:hover { background: linear-gradient(135deg, #68e293, #42c77b); }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(210px, 240px) minmax(560px, 1fr) minmax(250px, 300px);
+    gap: 10px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #left, #mid, #right {
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    background: var(--panel);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: var(--shadow);
+  }
+  #left {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #left .pane-head {
+    flex: none;
+    min-height: auto;
+    padding: 17px 18px 12px;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  #left .pane-title { writing-mode: horizontal-tb; letter-spacing: .12em; font-size: 10px; }
+  #acclist {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 12px 12px;
+  }
+  #acclist .acc {
+    width: auto;
+    padding: 11px 10px;
+    gap: 7px;
+    border-color: transparent;
+    border-radius: 13px;
+    background: transparent;
+  }
+  #acclist .acc:hover { background: rgba(255,255,255,.05); }
+  #acclist .acc.sel {
+    border-color: rgba(142, 127, 255, .35);
+    background: linear-gradient(135deg, rgba(115,100,255,.19), rgba(255,255,255,.05));
+    box-shadow: none;
+  }
+  #acclist .acc .row { gap: 7px; font-size: 12px; }
+  #acclist .acc .row b { max-width: 110px; }
+  #acclist .acc .row .muted { font-size: 10px; }
+  #acclist .acc .sub { font-size: 10px; padding-left: 15px; }
+  #acclist .acts { padding-left: 15px; gap: 5px; opacity: .55; transition: opacity .15s; }
+  #acclist .acc:hover .acts, #acclist .acc.sel .acts { opacity: 1; }
+  #acclist .acts .sm { font-size: 10px; padding: 5px 4px; border-radius: 7px; }
+  .dot { width: 7px; height: 7px; box-shadow: 0 0 0 4px rgba(255,255,255,.035); }
+
+  #mid { display: flex; flex-direction: column; overflow: hidden; }
+  .tabs-wrap { flex: none; padding: 16px 20px 0; }
+  .tabs { padding: 3px; border-radius: 11px; background: rgba(255,255,255,.035); }
+  .tabs button { padding: 7px 13px; font-size: 11px; border-radius: 8px; }
+  .tabs button.on { background: rgba(255,255,255,.10); color: var(--text); box-shadow: none; }
+  #tabbody {
+    padding: 18px 20px 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-content: start;
+  }
+  #tabbody > .card, #rules-list > .card {
+    padding: 16px;
+    border-radius: 17px;
+    border-color: var(--border);
+    background: linear-gradient(135deg, rgba(255,255,255,.055), rgba(255,255,255,.018));
+    box-shadow: none;
+  }
+  #tabbody > .card > b, #rules-list > .card > b { font-size: 13px; }
+  #tabbody > .card:first-child .kv { grid-template-columns: 62px minmax(0, 1fr); gap: 9px 12px; }
+  #tabbody > .card:first-child .kv > div:nth-child(odd) { color: var(--muted); font-size: 11px; }
+  #tabbody > .card:first-child .kv > div:nth-child(even) { font-size: 12px; }
+  #tabbody > .card:first-child .bar { height: 7px; background: rgba(255,255,255,.07); }
+  #tabbody > .card:first-child .bar > div { background: linear-gradient(90deg, #53d883, #9cf4b8); }
+  #tabbody:has(#f-enabled) { grid-template-columns: minmax(0, 1fr); }
+  .card.rule { border-left-color: rgba(140, 123, 255, .70); }
+  .sec { border-top-color: rgba(255,255,255,.10); }
+  .kw-item { background: rgba(255,255,255,.035); }
+
+  #right {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .log-head { padding: 17px 16px 13px; border-bottom: 1px solid var(--border); }
+  .log-head b { font-size: 10px; letter-spacing: .12em; }
+  #logacct { font-size: 10px; }
+  #logs { padding: 13px 16px 16px; font-size: 10px; line-height: 1.65; color: #c1c5cf; }
+  #logs > div { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.055); }
+  #logs .lv-warn { color: #f6c879; }
+  #logs .lv-error { color: #ff8b91; }
+  #logs .lv-info { color: #bec4d0; }
+
+  dialog { background: #20232c; border-color: var(--border-2); border-radius: 18px; }
+  dialog::backdrop { background: rgba(3, 5, 10, .68); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #toast { background: var(--panel-strong); border-color: var(--border); }
+
+  @media (max-width: 1120px) and (min-width: 861px) {
+    main { grid-template-columns: 205px minmax(500px, 1fr) 245px; }
+    #tabbody { padding-left: 14px; padding-right: 14px; }
+    .tabs-wrap { padding-left: 14px; padding-right: 14px; }
+  }
+  @media (max-width: 860px) {
+    #app { padding: 0; gap: 0; }
+    .top-tabs { order: 6; flex-basis: 100%; margin: 0; width: 100%; }
+    .top-tabs button { flex: 1; }
+    main { display: flex; gap: 0; overflow: hidden; }
+    #left, #mid, #right {
+      display: none;
+      flex: 1;
+      width: 100%;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    body[data-mview="left"] #left,
+    body[data-mview="mid"] #mid,
+    body[data-mview="right"] #right { display: flex; }
+    #mnav { display: flex; }
+  }
+
+  /* ---------- 原型中的真实状态组件 ---------- */
+  .status-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; grid-column: 1 / -1; }
+  .status-kpi { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: linear-gradient(135deg, rgba(255,255,255,.055), rgba(255,255,255,.02)); }
+  .status-kpi-label { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10px; }
+  .status-kpi-value { margin-top: 10px; font-size: 20px; font-weight: 650; letter-spacing: -.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-kpi-meta { margin-top: 5px; color: var(--subtle); font-size: 10px; }
+  .status-kpi-meta.good { color: #72dc9a; }
+  .status-wide { grid-column: 1 / -1; }
+  .status-route { min-height: 212px; }
+  .status-route-head, .status-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .status-route-head b, .status-card-head b { font-size: 12px; }
+  .status-route-head span, .status-card-head span { color: var(--muted); font-size: 10px; }
+  .route-track { display: flex; align-items: center; gap: 0; margin: 28px 10px 0; position: relative; }
+  .route-track::before { content: ""; position: absolute; top: 14px; left: 15px; right: 15px; height: 2px; background: linear-gradient(90deg, var(--ok), var(--accent), rgba(255,255,255,.12)); }
+  .route-step { width: 25%; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; }
+  .route-step-dot { width: 29px; height: 29px; display: grid; place-items: center; border: 2px solid rgba(255,255,255,.12); border-radius: 50%; background: #252735; color: var(--muted); font-size: 10px; }
+  .route-step.done .route-step-dot { border-color: #60df8d; background: #60df8d; color: #102317; }
+  .route-step.current .route-step-dot { border-color: #a293ff; background: linear-gradient(135deg,#8c7bff,#5f79ff); color: #fff; box-shadow: 0 0 0 5px rgba(127,112,255,.15), 0 0 24px rgba(127,112,255,.34); }
+  .route-step small { max-width: 100%; color: var(--subtle); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .route-step.current small { color: #c4bcff; }
+  .route-footer { display: flex; justify-content: space-between; margin-top: 25px; color: var(--muted); font-size: 10px; }
+  .route-footer strong { color: var(--text); font-weight: 600; }
+  .status-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; grid-column: 1 / -1; }
+  .status-battle, .status-drops, .status-activity { min-height: 190px; }
+  .status-drops { height: max-content; }
+  .status-meter { margin-top: 15px; }
+  .status-meter-top { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; margin-bottom: 7px; }
+  .status-meter-top strong { color: var(--text); font-weight: 500; }
+  .status-meter .bar { height: 7px; background: rgba(255,255,255,.07); }
+  .status-meter .bar > div { background: linear-gradient(90deg, #53d883, #9cf4b8); }
+  .status-meter.mp .bar > div { background: linear-gradient(90deg, #628aff, #7dc7ff); }
+  .status-mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 15px; }
+  .status-mini { padding: 9px 10px; border-radius: 11px; background: rgba(255,255,255,.04); min-width: 0; }
+  .status-mini span { display: block; color: var(--muted); font-size: 9px; }
+  .status-mini strong { display: block; margin-top: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-drop-row, .status-activity-row { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.065); }
+  .status-drop-row:last-child, .status-activity-row:last-child { border-bottom: 0; }
+  .status-drop-icon, .status-activity-icon { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; color: var(--accent); background: rgba(158,140,255,.14); flex: none; }
+  .status-drop-copy, .status-activity-copy { min-width: 0; flex: 1; }
+  .status-drop-copy b, .status-activity-copy b { display: block; font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-drop-copy span, .status-activity-copy span { display: block; color: var(--muted); font-size: 9px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-drop-count, .status-activity-time { color: var(--subtle); font-size: 9px; white-space: nowrap; }
+  .status-drops-list { max-height: 360px; overflow-y: auto; margin-top: 10px; padding-right: 4px; }
+  .status-empty { color: var(--muted); font-size: 11px; padding: 16px 0; }
+  .inspector-panel { flex: none; padding: 16px 13px 13px; border-bottom: 1px solid var(--border); }
+  .inspector-head { padding: 1px 4px 13px; display: flex; justify-content: space-between; align-items: center; }
+  .inspector-head b { font-size: 12px; }
+  .inspector-head span { color: var(--muted); font-size: 10px; }
+  .inspector-profile { display: flex; gap: 10px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 15px; background: linear-gradient(140deg, rgba(137,124,255,.16), rgba(255,255,255,.035)); }
+  .inspector-avatar { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: #1c1930; background: linear-gradient(145deg, #d0c8ff, #7d6bff); font-size: 13px; font-weight: 800; flex: none; }
+  .inspector-profile-copy { min-width: 0; }
+  .inspector-profile-copy b { display: block; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inspector-profile-copy span { display: block; margin-top: 4px; color: #b7b2d7; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inspector-actions { display: flex; gap: 7px; margin-top: 10px; }
+  .inspector-actions button { flex: 1; padding: 7px 4px; font-size: 10px; border-radius: 8px; }
+  .inspector-section { padding: 14px 4px 0; }
+  .inspector-label { color: var(--muted); font-size: 10px; letter-spacing: .09em; text-transform: uppercase; margin-bottom: 7px; }
+  .inspector-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.065); font-size: 10px; }
+  .inspector-row:last-child { border-bottom: 0; }
+  .inspector-row span { color: var(--muted); }
+  .inspector-row b { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .inspector-switch-row { align-items: center; }
+  .mini-switch { width: 34px; height: 20px; padding: 2px; border: 0; border-radius: 20px; background: rgba(255,255,255,.16); cursor: pointer; }
+  .mini-switch i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .18s; }
+  .mini-switch.on { background: var(--ok); }
+  .mini-switch.on i { transform: translateX(14px); }
+  #right .log-head { flex: none; }
+  @media (max-width: 1120px) and (min-width: 861px) {
+    .status-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 860px) {
+    .status-kpis, .status-two { grid-template-columns: 1fr; }
+    .status-wide { grid-column: auto; }
+  }
+</style>
+</head>
+<body data-mview="mid">
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 9.8C7.9 19.3 5 15.4 5 11V6l7-3z"/><path d="M12 8.5v6"/><path d="M9.5 11h5"/></svg>
+      </span>
+      <h1>地狱之门挂机控制台</h1>
+    </div>
+    <span id="summary">—</span>
+    <nav class="top-tabs" aria-label="主导航">
+      <button type="button" data-top-tab="status" class="active">概览</button>
+      <button type="button" data-top-tab="farm">自动化</button>
+      <button type="button" data-top-tab="rules">规则</button>
+      <button type="button" data-top-tab="profiles">方案</button>
+    </nav>
+    <div class="top-actions">
+      <button type="button" data-act="start-all">全部启动</button>
+      <button type="button" data-act="hide-all" class="ghost">全部隐藏</button>
+      <button type="button" data-act="toggle-current" id="toggle-current">暂停当前</button>
+      <button type="button" data-act="add-acc" class="primary">+ 添加账号</button>
+    </div>
+  </header>
+
+  <main>
+    <aside id="left" aria-label="账号列表">
+      <div class="pane-head"><span class="pane-title">账号</span></div>
+      <div id="acclist"></div>
+    </aside>
+
+    <section id="mid" aria-label="控制台">
+      <div class="tabs-wrap">
+        <div class="tabs" id="tabs" role="tablist">
+          <button type="button" data-tab="status" class="on">状态</button>
+          <button type="button" data-tab="account">账号设置</button>
+          <button type="button" data-tab="farm">挂机设置</button>
+          <button type="button" data-tab="rules">规则</button>
+          <button type="button" data-tab="profiles">方案</button>
+        </div>
+      </div>
+      <div id="tabbody"></div>
+    </section>
+
+    <aside id="right" aria-label="日志">
+      <section id="inspector" class="inspector-panel" aria-label="账号检查器">
+        <div class="inspector-head"><b>账号检查器</b><span id="inspector-status">未选择</span></div>
+        <div class="inspector-profile">
+          <div class="inspector-avatar" id="inspector-avatar">—</div>
+          <div class="inspector-profile-copy"><b id="inspector-name">未选择账号</b><span id="inspector-ser">等待账号</span></div>
+        </div>
+        <div class="inspector-actions">
+          <button type="button" data-act="show">显示窗口</button>
+          <button type="button" data-act="restart">重开页面</button>
+        </div>
+        <div class="inspector-section">
+          <div class="inspector-label">运行状态</div>
+          <div class="inspector-row"><span>挂机会话</span><b id="inspector-run">—</b></div>
+          <div class="inspector-row"><span>当前房间</span><b id="inspector-room">—</b></div>
+          <div class="inspector-row"><span>当前方案</span><b id="inspector-profile">—</b></div>
+        </div>
+        <div class="inspector-section">
+          <div class="inspector-label">自动化开关</div>
+          <div class="inspector-row inspector-switch-row"><span>启用挂机</span><button type="button" class="mini-switch" data-act="inspector-toggle" data-field="enabled" aria-label="切换启用挂机"><i></i></button></div>
+          <div class="inspector-row inspector-switch-row"><span>自动拾取</span><button type="button" class="mini-switch" data-act="inspector-toggle" data-field="pickup" aria-label="切换自动拾取"><i></i></button></div>
+          <div class="inspector-row inspector-switch-row"><span>自动补给</span><button type="button" class="mini-switch" data-act="inspector-toggle" data-field="potions" aria-label="切换自动补给"><i></i></button></div>
+        </div>
+      </section>
+      <div class="log-head">
+        <b>日志</b>
+        <span id="logacct" class="muted"></span>
+        <span class="grow"></span>
+        <button type="button" data-act="clearlog" class="sm ghost">清空</button>
+      </div>
+      <div id="logs"></div>
+    </aside>
+  </main>
+
+  <nav id="mnav" aria-label="视图切换">
+    <button type="button" data-mnav="left">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19a6.5 6.5 0 0113 0"/></svg>
+      <span>账号</span>
+    </button>
+    <button type="button" data-mnav="mid" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M8 10l2.5 2.5L8 15"/><path d="M12.5 15h3.5"/></svg>
+      <span>控制台</span>
+    </button>
+    <button type="button" data-mnav="right">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+      <span>日志</span>
+    </button>
+  </nav>
+</div>
+
+<dialog id="dlg-add">
+  <form method="dialog" id="addform">
+    <h3 style="margin:0 0 10px">添加账号</h3>
+    <label class="f"><span>游戏链接（可选）</span>
+      <input name="url" placeholder="http://dy.dygame.net/card.php?name=xxx&pwd=xxx" /></label>
+    <label class="f"><span>服务器（可选）</span>
+      <select name="serverName" id="add-server"><option value="">自动选择</option></select></label>
+    <div class="muted" style="margin:-4px 0 8px">链接里有 uid/pwd/ser 就自动带上；没有也能添加，进游戏窗口里手动登录一次，之后会记住。</div>
+    <label class="c"><input type="checkbox" name="headless" checked /> 无头运行（不显示窗口）</label>
+    <label class="c"><input type="checkbox" name="autoStart" checked /> 添加后立即启动</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button type="button" data-act="cancel-add" class="ghost">取消</button>
+      <button type="submit" class="primary">添加</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-profile">
+  <form method="dialog" id="profileform">
+    <h3 id="dlg-profile-title" style="margin:0 0 10px">新建方案</h3>
+    <label class="f"><span>方案名称</span>
+      <input name="name" maxlength="40" required placeholder="例如：密室方案" /></label>
+    <label class="f"><span>说明（可选）</span>
+      <input name="description" maxlength="120" placeholder="备注这个方案的特点" /></label>
+    <div class="muted" id="dlg-profile-hint" style="margin:-2px 0 10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button type="button" data-act="cancel-profile" class="ghost">取消</button>
+      <button type="submit" class="primary">保存方案</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlg-help">
+  <form method="dialog">
+    <h3 id="dlg-help-title" style="margin:0 0 10px"></h3>
+    <div class="muted" style="line-height:1.75;font-size:12px">
+      <div data-help-pane="pickup" hidden>
+        <ul style="margin:0;padding-left:18px">
+          <li><b>自动拾取关闭</b>：所有物品都不捡（关键字也不捡）。</li>
+          <li><b>自动拾取开启</b>：只捡以下三类，其它普通物品不捡：
+            <ul style="margin:4px 0;padding-left:16px">
+              <li><b>关键字</b>（包含匹配，最高优先级）：优先拾取关键字 + 当前副本的「副本关键字拾取」叠加生效。</li>
+              <li><b>技能书</b>（《…》）：开关开启就捡；关闭后只有命中关键字才捡。</li>
+              <li><b>元素石</b>（红宝石/蓝宝石/水晶/绿宝石）：开关开启就捡；关闭后只有命中关键字才捡。</li>
+            </ul>
+          </li>
+          <li><b>副本模式</b>（启用副本时）：
+            <ul style="margin:4px 0;padding-left:16px">
+              <li><b>密室必需材料</b>：光明/黑暗碎片始终优先拾取，不受自动拾取开关、关键字、副本不拾取限制（背包满或非本人掉落等临时跳过除外）。</li>
+              <li><b>副本关键字拾取</b>：和全局关键字叠加。</li>
+              <li><b>副本关键字不拾取</b>：优先级最高，物品名包含任意一词就不捡（高于关键字、技能书、元素石）。</li>
+            </ul>
+          </li>
+          <li><b>其它限制</b>：药囊满后 90 秒内跳过药品；非本人掉落或单个捡不起的物品 120 秒内跳过；副本里物品栏/背包满或材料捡不起会暂停挂机等人工清理。</li>
+          <li><b>拾取顺序</b>：按地面显示顺序扫描，命中以上任一类的第一件先捡。</li>
+          <li><b>拾取记录</b>：成功捡起的物品计入「拾取记录」，同一物品 3 秒内不重复计数。</li>
+        </ul>
+      </div>
+      <div data-help-pane="dg-kw-pickup" hidden>
+        <ul style="margin:0;padding-left:18px">
+          <li><b>作用</b>：只在副本模式启用、且当前是这个副本时生效。</li>
+          <li><b>叠加规则</b>：和挂机设置里的「优先拾取关键字」叠加，两个列表里的词都算关键字，命中任意一个即可。</li>
+          <li><b>匹配方式</b>：包含匹配（物品名里包含该词就命中）。</li>
+          <li><b>优先级</b>：关键字优先级最高，优先于技能书、元素石；技能书/元素石开关关闭时，命中关键字仍会捡。</li>
+          <li><b>前提</b>：「自动拾取」必须开启；关闭时所有物品都不捡，关键字也不捡。</li>
+          <li><b>多个关键字</b>：用英文或中文逗号分隔，例如：<code>碎片,魂石,水晶</code>。</li>
+        </ul>
+      </div>
+      <div data-help-pane="dg-kw-skip" hidden>
+        <ul style="margin:0;padding-left:18px">
+          <li><b>作用</b>：只在副本模式启用、且当前是这个副本时生效。</li>
+          <li><b>优先级最高</b>：物品名只要包含其中任意一个词，就绝对不捡——即使同时命中全局关键字、副本关键字拾取，或技能书/元素石开关已开启。</li>
+          <li><b>匹配方式</b>：包含匹配（物品名里包含该词就命中）。</li>
+          <li><b>多个关键字</b>：用英文或中文逗号分隔，例如：<code>药水,技能书</code>。</li>
+          <li><b>说明</b>：只影响自动拾取，不会影响战斗、开箱等其它行为。</li>
+        </ul>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px">
+      <button type="submit" class="primary">知道了</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast"></div>
+
+<script src="bot/dungeons.js" onerror="void 0"></script>
+<script src="hub.js" onerror="void 0"></script>
+<script>
+(function () {
+  "use strict";
+  var ACCTS = [];
+  var SEL = localStorage.getItem("dybot.selected") || null;
+  var TAB = "status";
+  var formVer = null; /* 当前表单渲染时的配置版本，保存前用来发现过期 */
+  var FORM_FARM = null; /* 渲染时的 farm 快照，保存只提交改动过的字段 */
+  var PROFILE_DLG = null; /* 方案命名弹窗上下文 */
+  var ACCOUNT_RAW = null; /* 当前账号原始记录,保存时保留未展示的凭据字段 */
+  var DG_KW = {}; /* 副本关键字编辑草稿（按副本 id 存），保存时并入 dungeon.keywords */
+  var logSince = 0;
+  var logBuf = [];
+  var timer = null;
+  var INSPECTOR_CFG = { id: null, version: null, config: null, loading: false };
+
+  function $(s) { return document.querySelector(s); }
+  function esc(s) {
+    return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    /* 安卓：hub 就在本页，直接调用；桌面：走 HTTP */
+    if (window.__hubApi) return window.__hubApi(path, opts);
+    var init = { method: opts.method || "GET", cache: "no-store", headers: {} };
+    if (opts.body !== undefined) {
+      init.headers["content-type"] = "application/json";
+      init.body = JSON.stringify(opts.body);
+    }
+    return fetch(path, init).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+        return j;
+      });
+    });
+  }
+  function loadAddServers() {
+    var sel = $("#add-server");
+    if (!sel) return;
+    api("/api/servers").catch(function () { return []; }).then(function (list) {
+      var cur = sel.value;
+      sel.innerHTML = '<option value="">自动选择</option>' + (Array.isArray(list) ? list : []).map(function (s) {
+        return '<option value="' + esc(s.ser) + '" data-name="' + esc(s.name) + '">' + esc(s.name) + (s.name !== s.ser ? " (" + esc(s.ser) + ")" : "") + "</option>";
+      }).join("");
+      if (cur && Array.prototype.some.call(sel.options, function (o) { return o.value === cur; })) sel.value = cur;
+    });
+  }
+  function toast(msg, isErr) {
+    var t = $("#toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    t.style.borderColor = isErr ? "var(--err)" : "var(--border)";
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.style.display = "none"; }, 2600);
+  }
+  function cur() {
+    for (var i = 0; i < ACCTS.length; i++) if (ACCTS[i].id === SEL) return ACCTS[i];
+    return null;
+  }
+  var HOLD = {};
+  /* 没采集到的字段沿用上一次的值；fresh 记录本次真正读到的字段，用来区分「实时/上次读数」 */
+  function stickyState(a) {
+    var raw = (a && a.state) || {};
+    var s0 = raw.stats || {}, b0 = raw.battle || {};
+    var h = HOLD[a.id] || (HOLD[a.id] = { stats: {}, battle: {}, monsters: [], drops: [], room: null });
+    var fresh = {};
+    function take(dst, src, k) {
+      if (src[k] !== null && src[k] !== undefined && src[k] !== "") { dst[k] = src[k]; fresh[k] = 1; }
+    }
+    ["hp", "hpMax", "mp", "mpMax", "level", "exp", "gold"].forEach(function (k) { take(h.stats, s0, k); });
+    ["selfHp", "selfMaxHp", "selfMp", "selfMaxMp", "enemyName", "enemyHp", "enemyMaxHp", "prepared"].forEach(function (k) { take(h.battle, b0, k); });
+    if (raw.room) {
+      /* 进新房间先清掉上一间的掉落/怪物；房间画面每次上报都是当前房间的完整列表 */
+      if (h.room !== raw.room) { h.drops = []; h.monsters = []; }
+      h.room = raw.room;
+      fresh.room = 1;
+      h.monsters = Array.isArray(raw.monsters) ? raw.monsters : [];
+      h.drops = Array.isArray(raw.drops) ? raw.drops : [];
+      fresh.monsters = 1;
+      fresh.drops = 1;
+    } else {
+      if (raw.monsters && raw.monsters.length) { h.monsters = raw.monsters; fresh.monsters = 1; }
+      if (raw.drops && raw.drops.length) { h.drops = raw.drops; fresh.drops = 1; }
+    }
+    if (raw.modal) fresh.modal = 1;
+    return {
+      st: Object.assign({}, raw, {
+        room: raw.room || h.room,
+        stats: h.stats,
+        battle: h.battle,
+        monsters: h.monsters,
+        drops: h.drops
+      }),
+      fresh: fresh
+    };
+  }
+
+  function pctOf(a) {
+    var st = stickyState(a).st;
+    var b = st.battle || {}, s = st.stats || {};
+    if (b.selfHp !== null && b.selfMaxHp) return Math.round((b.selfHp / b.selfMaxHp) * 100);
+    if (s.hp !== null && s.hpMax) return Math.round((s.hp / s.hpMax) * 100);
+    return null;
+  }
+
+  /* ---------------- 左栏 ---------------- */
+  function statusColor(a) {
+    if (a.status === "error") return "var(--err)";
+    if (a.status === "starting") return "var(--warn)";
+    if (a.status === "running") return a.state && a.state.run === false ? "var(--warn)" : "var(--ok)";
+    return "#6b7280";
+  }
+  function serverTitle(a) {
+    return (a && (a.serverName || a.ser)) || "未设置区服";
+  }
+  function accountTitle(a) {
+    var role = String((a && a.label) || "未命名").trim();
+    var server = serverTitle(a);
+    return server && role !== server ? role + " · " + server : role;
+  }
+  function renderAccounts() {
+    var box = $("#acclist");
+    if (!ACCTS.length) {
+      box.innerHTML = '<div class="muted">还没有账号，点右上角「+ 添加账号」。</div>';
+      renderInspector(null);
+      return;
+    }
+    box.innerHTML = ACCTS.map(function (a) {
+      var st = a.state || {};
+      var hp = pctOf(a);
+      var room = st.room || (st.panel ? "面板:" + st.panel : "—");
+      var paused = a.status === "running" && st.run === false;
+      return (
+        '<div class="acc' + (a.id === SEL ? " sel" : "") + '" data-id="' + esc(a.id) + '">' +
+        '<div class="row"><span class="dot" style="background:' + statusColor(a) + '"></span>' +
+        "<b>" + esc(accountTitle(a)) + '</b>' +
+        (paused ? '<span class="badge">已暂停</span>' : "") +
+        '<span style="flex:1"></span><span class="muted">' + esc(a.status) + "</span></div>" +
+        '<div class="sub">' + esc(room) + (hp === null ? "" : " · 生命 " + hp + "%") + "</div>" +
+        '<div class="acts">' +
+        '<button class="sm" data-act="start">启动</button>' +
+        '<button class="sm" data-act="stop">停止</button>' +
+        '<button class="sm" data-act="' + (paused ? "resume" : "pause") + '">' + (paused ? "继续" : "暂停") + "</button>" +
+        '<button class="sm" data-act="' + (a.visible ? "hide" : "show") + '">' + (a.visible ? "隐藏" : "显示") + "</button>" +
+        "</div></div>"
+      );
+    }).join("");
+    renderInspector(cur());
+  }
+  function renderSummary() {
+    var running = 0, paused = 0;
+    ACCTS.forEach(function (a) {
+      if (a.status === "running") { if (a.state && a.state.run === false) paused++; else running++; }
+    });
+    $("#summary").textContent = "全部账号：" + running + " 运行 / " + paused + " 暂停 / 共 " + ACCTS.length;
+  }
+
+  function setInspectorSwitch(field, on) {
+    var el = document.querySelector('.mini-switch[data-field="' + field + '"]');
+    if (!el) return;
+    el.classList.toggle("on", !!on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function renderInspector(a) {
+    var name = $("#inspector-name");
+    if (!name) return;
+    if (!a) {
+      name.textContent = "未选择账号";
+      $("#inspector-status").textContent = "未选择";
+      $("#inspector-avatar").textContent = "—";
+      $("#inspector-ser").textContent = "等待账号";
+      $("#inspector-run").textContent = "—";
+      $("#inspector-room").textContent = "—";
+      $("#inspector-profile").textContent = "—";
+      $("#toggle-current").textContent = "暂停当前";
+      ["enabled", "pickup", "potions"].forEach(function (x) { setInspectorSwitch(x, false); });
+      return;
+    }
+    var st = a.state || {};
+    var statusText = a.status === "running" ? (st.run === false ? "已暂停" : "运行中") : (a.status || "已停止");
+    $("#toggle-current").textContent = st.run === false ? "继续当前" : "暂停当前";
+    $("#inspector-status").textContent = statusText;
+    $("#inspector-avatar").textContent = String(a.label || "?").slice(0, 1);
+    $("#inspector-name").textContent = accountTitle(a);
+    $("#inspector-ser").textContent = (a.ser || "未设置服务器") + " · " + a.id;
+    $("#inspector-run").textContent = statusText;
+    $("#inspector-room").textContent = st.room || (st.panel ? "面板: " + st.panel : "—");
+    $("#inspector-profile").textContent = a.profileId || "default";
+
+    var localVersion = st.version === undefined ? null : Number(st.version);
+    if (INSPECTOR_CFG.id !== a.id || (INSPECTOR_CFG.config && localVersion !== null && INSPECTOR_CFG.version !== localVersion)) {
+      INSPECTOR_CFG = { id: a.id, version: localVersion, config: null, loading: false };
+    }
+    if (!INSPECTOR_CFG.config && !INSPECTOR_CFG.loading) {
+      INSPECTOR_CFG.loading = true;
+      api("/api/accounts/" + encodeURIComponent(a.id) + "/config")
+        .then(function (cfg) {
+          if (SEL !== a.id) return;
+          INSPECTOR_CFG.config = cfg;
+          INSPECTOR_CFG.version = cfg.version === undefined ? localVersion : Number(cfg.version);
+          INSPECTOR_CFG.loading = false;
+          renderInspector(a);
+          if (TAB === "status" && SEL === a.id) renderStatus(a);
+        })
+        .catch(function () { INSPECTOR_CFG.loading = false; });
+    }
+    var farm = INSPECTOR_CFG.config && INSPECTOR_CFG.config.effective ? INSPECTOR_CFG.config.effective.farm || {} : {};
+    var potions = farm.potions || {};
+    setInspectorSwitch("enabled", farm.enabled !== false);
+    setInspectorSwitch("pickup", farm.pickup !== false);
+    setInspectorSwitch("potions", potions.hp ? potions.hp.enabled !== false : true);
+  }
+
+  /* ---------------- 中栏 ---------------- */
+  function renderTab() {
+    var body = $("#tabbody");
+    var a = cur();
+    if (!a) {
+      body.innerHTML = '<div class="card muted">左侧选择或添加一个账号。</div>';
+      return;
+    }
+    if (TAB === "status") return renderStatus(a);
+    if (TAB === "account") return renderAccountForm(a);
+    if (TAB === "farm") return renderFarmForm(a);
+    if (TAB === "rules") return loadRulesForm(a);
+    if (TAB === "profiles") return loadProfiles(a);
+  }
+  function formatDuration(ms) {
+    var n = Math.max(0, Number(ms) || 0);
+    var total = Math.floor(n / 1000);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    return (h ? ("0" + h).slice(-2) + ":" : "") + ("0" + m).slice(-2) + ":" + ("0" + s).slice(-2);
+  }
+  function renderStatus(a) {
+    var S = stickyState(a);
+    var st = S.st;
+    var b = st.battle || {}, s = st.stats || {};
+    var body = $("#tabbody");
+    var hp = b.selfHp !== null && b.selfMaxHp ? Math.round((b.selfHp / b.selfMaxHp) * 100) : s.hp !== null && s.hpMax ? Math.round((s.hp / s.hpMax) * 100) : null;
+    var mp = b.selfMp !== null && b.selfMaxMp ? Math.round((b.selfMp / b.selfMaxMp) * 100) : s.mp !== null && s.mpMax ? Math.round((s.mp / s.mpMax) * 100) : null;
+    var hpText = b.selfHp !== null && b.selfMaxHp ? b.selfHp + "/" + b.selfMaxHp : s.hp !== null && s.hpMax ? s.hp + "/" + s.hpMax : "—";
+    var mpText = b.selfMp !== null && b.selfMaxMp ? b.selfMp + "/" + b.selfMaxMp : s.mp !== null && s.mpMax ? s.mp + "/" + s.mpMax : "—";
+    var pc = st.pickupCounts || {};
+    var pickupNames = Object.keys(pc).sort(function (x, y) { return pc[y] - pc[x]; });
+    var pickupTotal = pickupNames.reduce(function (n, k) { return n + (pc[k] || 0); }, 0);
+    var pickupLog = Array.isArray(st.pickups) ? st.pickups : [];
+    var pickupAt = {};
+    for (var pl = 0; pl < pickupLog.length; pl++) if (pickupLog[pl] && pickupLog[pl].name) pickupAt[pickupLog[pl].name] = pickupLog[pl].t;
+    var pickupRows = pickupNames.map(function (name) {
+      return { name: name, count: pc[name] || 0, t: pickupAt[name] || 0 };
+    }).sort(function (x, y) {
+      return (y.t - x.t) || (y.count - x.count) || (x.name < y.name ? -1 : 1);
+    });
+    var activity = logBuf.slice(-4).reverse();
+    var farmCfg = INSPECTOR_CFG.config && INSPECTOR_CFG.config.effective ? INSPECTOR_CFG.config.effective.farm || {} : {};
+    var dgCfg = farmCfg.dungeon && farmCfg.dungeon.enabled ? farmCfg.dungeon : null;
+    var dgDef = dgCfg && window.DYDungeon && window.DYDungeon.byId ? window.DYDungeon.byId(dgCfg.id) : null;
+    var dgActive = !!(dgCfg && dgDef);
+    var dgRun = Number(st.dungeonRun) || 1;
+    var dgRuns = Number(st.dungeonRuns) || (dgCfg && dgCfg.repeat ? Math.max(1, Math.floor(Number(dgCfg.repeatCount) || 1)) : 1);
+    var rawDgStep = Number(st.dungeonStep);
+    var dgStep = isFinite(rawDgStep) ? rawDgStep : -1;
+    var dgStepTotal = Number(st.dungeonSteps) || (dgDef ? dgDef.steps.length : 0);
+    var dgTimes = dgRun + (dgRuns > 1 ? " / " + dgRuns : "");
+    var route = Array.isArray(farmCfg.route) ? farmCfg.route.filter(Boolean).slice(0, 3) : [];
+    var routeItems;
+    if (dgActive) {
+      routeItems = [];
+      var baseStep = dgStep >= 0 ? dgStep : 0;
+      for (var di = 0; di < 4; di++) {
+        var sIdx = baseStep + di;
+        var dstep = dgDef.steps[sIdx];
+        routeItems.push(dstep ? (dstep.room || dstep.note || ("第 " + (sIdx + 1) + " 步")) : "完成");
+      }
+    } else {
+      routeItems = [st.room || "当前房间"].concat(route);
+      while (routeItems.length < 4) routeItems.push(routeItems.length === 1 ? "下一站" : "循环");
+    }
+    var statusText = a.status === "running" ? (st.run === false ? "已暂停" : "运行中") : (a.status || "已停止");
+    var routeIndex = Number(st.routeIndex) || 0;
+    var routeTotal = Number(st.routeTotal) || route.length;
+    var runtimeText = st.runtimeMs ? formatDuration(st.runtimeMs) : "—";
+    var progress = dgActive
+      ? ("第 " + dgTimes + " 次" + (dgStep >= 0 && dgStepTotal ? " · 第 " + Math.min(dgStep + 1, dgStepTotal) + " / " + dgStepTotal + " 步" : " · 准备进入"))
+      : (routeTotal ? "路线 " + Math.min(routeIndex + 1, routeTotal) + " / " + routeTotal : (st.room ? "当前房间" : "等待状态上报"));
+
+    if (!st.lines) {
+      body.innerHTML = '<div class="status-kpis"><div class="card status-wide"><b>' + esc(accountTitle(a)) + '</b><div class="muted" style="margin-top:8px">等待机器人上报状态…（status=' + esc(a.status) + '）</div></div></div>';
+      return;
+    }
+
+    var routeHtml = routeItems.map(function (name, i) {
+      var cls = i === 0 ? " current" : (!dgActive && i < 2 ? " done" : "");
+      return '<div class="route-step' + cls + '"><div class="route-step-dot">' + (i === 0 ? "●" : (!dgActive && i < 2 ? "✓" : (i + 1))) + '</div><small>' + esc(name) + '</small></div>';
+    }).join("");
+    var dropHtml = pickupRows.length ? pickupRows.map(function (x) {
+      var sub = x.t ? "最近 " + new Date(x.t).toLocaleTimeString("zh-CN", { hour12: false }) : "已计入拾取统计";
+      return '<div class="status-drop-row"><div class="status-drop-icon">◆</div><div class="status-drop-copy"><b>' + esc(x.name) + '</b><span>' + esc(sub) + '</span></div><div class="status-drop-count">×' + esc(x.count) + '</div></div>';
+    }).join("") : '<div class="status-empty">还没有拾取记录</div>';
+    var activityHtml = activity.length ? activity.map(function (x) {
+      return '<div class="status-activity-row"><div class="status-activity-icon">•</div><div class="status-activity-copy"><b>' + esc(x.msg) + '</b><span>' + esc(x.level || "info") + '</span></div><div class="status-activity-time">' + esc(new Date(x.t).toLocaleTimeString("zh-CN", { hour12: false })) + '</div></div>';
+    }).join("") : '<div class="status-empty">等待新的运行活动</div>';
+
+    var prevScroll = body.scrollTop;
+    var prevDropList = body.querySelector(".status-drops-list");
+    var prevDropScroll = prevDropList ? prevDropList.scrollTop : 0;
+    body.innerHTML =
+      '<div class="status-kpis">' +
+        '<div class="status-kpi"><div class="status-kpi-label"><span>当前房间</span><span>⌖</span></div><div class="status-kpi-value">' + esc(st.room || "—") + '</div><div class="status-kpi-meta good">' + esc(progress) + '</div></div>' +
+        '<div class="status-kpi"><div class="status-kpi-label"><span>本次拾取</span><span>◇</span></div><div class="status-kpi-value">' + esc(pickupTotal) + '</div><div class="status-kpi-meta good">' + esc(pickupNames.length) + ' 种物品</div></div>' +
+        '<div class="status-kpi"><div class="status-kpi-label"><span>运行时长</span><span>◷</span></div><div class="status-kpi-value">' + esc(runtimeText) + '</div><div class="status-kpi-meta">' + esc(statusText) + ' · 方案 ' + esc(a.profileId || "default") + '</div></div>' +
+      '</div>' +
+      '<div class="card status-route status-wide"><div class="status-route-head"><div><b>' + (dgActive ? "副本路线" : "挂机路线") + '</b><span style="display:block;margin-top:5px">' + esc(dgActive ? dgDef.name + " · 第 " + dgTimes + " 次" : (farmCfg.routeMode === "once" || farmCfg.routeMode === "normal" ? "普通模式" : "循环模式") + " · " + (farmCfg.attackMode === "single" ? "单体攻击" : "群攻优先")) + '</span></div><span>' + esc(dgActive ? (dgStepTotal ? "第 " + Math.min(Math.max(dgStep + 1, 1), dgStepTotal) + " / " + dgStepTotal + " 步" : "副本模式") : (routeTotal ? "路线 " + Math.min(routeIndex + 1, routeTotal) + " / " + routeTotal : a.status)) + '</span></div><div class="route-track">' + routeHtml + '</div><div class="route-footer"><span>当前 <strong>' + esc(st.room || "—") + '</strong></span><span>下一步 <strong>' + esc(dgActive ? (routeItems[1] || "自动判断") : (route[routeIndex % (route.length || 1)] || "自动判断")) + '</strong></span></div></div>' +
+      '<div class="card status-drops status-wide"><div class="status-card-head"><b>拾取物品</b><span>累计 ' + esc(pickupTotal) + ' 件 · ' + esc(pickupNames.length) + ' 种</span></div><div class="status-drops-list">' + dropHtml + '</div></div>' +
+      '<div class="status-two"><div class="card status-battle"><div class="status-card-head"><b>战斗状态</b><span>' + esc(b.enemyName || "未进入战斗") + '</span></div><div class="status-meter"><div class="status-meter-top"><span>生命</span><strong>' + esc(hpText) + '</strong></div><div class="bar"><div style="width:' + (hp || 0) + '%"></div></div></div><div class="status-meter mp"><div class="status-meter-top"><span>魔力</span><strong>' + esc(mpText) + '</strong></div><div class="bar"><div style="width:' + (mp || 0) + '%"></div></div></div><div class="status-mini-grid"><div class="status-mini"><span>当前目标</span><strong>' + esc(b.enemyName || "—") + '</strong></div><div class="status-mini"><span>弹层</span><strong>' + esc(st.modal || "—") + '</strong></div></div></div>' +
+      '<div class="card status-activity"><div class="status-card-head"><b>最近活动</b><span>实时日志</span></div>' + activityHtml + '</div></div>';
+    var nextDropList = body.querySelector(".status-drops-list");
+    if (nextDropList) nextDropList.scrollTop = prevDropScroll;
+    body.scrollTop = prevScroll;
+  }
+
+  function renderAccountForm(a) {
+    Promise.all([
+      api("/api/accounts/" + encodeURIComponent(a.id)),
+      api("/api/servers").catch(function () { return []; })
+    ]).then(function (res) {
+      var full = res[0];
+      var servers = Array.isArray(res[1]) ? res[1] : [];
+      ACCOUNT_RAW = full;
+      var curSer = full.ser || "";
+      if (curSer && !servers.some(function (s) { return s.ser === curSer; })) {
+        servers = [{ ser: curSer, name: full.serverName || curSer }].concat(servers);
+      }
+      var selSer = curSer || (servers[0] && servers[0].ser) || "";
+      var serverOpts = servers.length
+        ? servers.map(function (s) {
+            return '<option value="' + esc(s.ser) + '"' + (s.ser === selSer ? " selected" : "") + ">" + esc(s.name) + (s.name !== s.ser ? " (" + esc(s.ser) + ")" : "") + "</option>";
+          }).join("")
+        : '<option value="">暂无服务器列表</option>';
+      $("#tabbody").innerHTML =
+        '<div class="card">' +
+        '<label class="f"><span>备注</span><input id="f-label" value="' + esc(full.label || "") + '" placeholder="账号备注"></label>' +
+        '<label class="f"><span>账号地址</span><input id="f-url" value="' + esc(full.url || "") + '" placeholder="通行证地址或游戏链接"></label>' +
+        '<label class="f"><span>服务器</span><select id="f-server">' + serverOpts + "</select></label>" +
+        '<div class="rowline" style="margin-top:12px">' +
+        '<button class="primary" data-act="save-acc">保存</button>' +
+        '<button class="danger" data-act="del-acc">删除</button>' +
+        "</div></div>";
+    });
+  }
+  function collectAccount() {
+    var sel = $("#f-server");
+    var patch = {
+      label: $("#f-label").value.trim(),
+      url: $("#f-url").value.trim(),
+      ser: sel ? sel.value : ""
+    };
+    if (ACCOUNT_RAW) {
+      if (ACCOUNT_RAW.uid) patch.uid = ACCOUNT_RAW.uid;
+      if (ACCOUNT_RAW.pwd) patch.pwd = ACCOUNT_RAW.pwd;
+      if (typeof ACCOUNT_RAW.headless === "boolean") patch.headless = ACCOUNT_RAW.headless;
+    }
+    return patch;
+  }
+
+  var EXITS = ["东", "西", "南", "北"];
+  function splitKw(v) {
+    return String(v || "").split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  function kwNorm(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (x) {
+      var v = String(x || "").trim();
+      if (v && out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
+  }
+  function kwEl(id) {
+    return document.querySelector('.kw-editor[data-kw="' + id + '"]');
+  }
+  function drawKwList(ed) {
+    var box = ed.querySelector(".kw-list");
+    var list = ed._list || [];
+    if (!box) return;
+    if (!list.length) {
+      box.innerHTML = '<div class="kw-empty">还没有添加，输入后点「添加」</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (w, i) {
+      return '<details class="kw-item"><summary><span class="kw-item-word">' + esc(w) + '</span></summary>' +
+        '<div class="kw-item-body"><span>包含匹配：物品名包含「<b>' + esc(w) + '</b>」即命中</span>' +
+        '<button type="button" class="sm danger" data-act="kw-del" data-i="' + i + '">删除</button></div></details>';
+    }).join("");
+  }
+  function setupKwEditor(ed, list) {
+    if (!ed) return;
+    ed._list = kwNorm(list);
+    drawKwList(ed);
+  }
+  function kwGet(id) {
+    var ed = kwEl(id);
+    return ed && ed._list ? ed._list.slice() : [];
+  }
+  function kwSet(id, list) {
+    var ed = kwEl(id);
+    if (ed) setupKwEditor(ed, list);
+  }
+  function kwAdd(ed, words) {
+    if (!ed || !words || !words.length) return;
+    var cur = (ed._list || []).slice();
+    words.forEach(function (w) { if (cur.indexOf(w) < 0) cur.push(w); });
+    ed._list = cur;
+    drawKwList(ed);
+  }
+  function kwEditorHtml(id, placeholder) {
+    return '<div class="kw-editor" data-kw="' + id + '">' +
+      '<div class="kw-add-row"><input class="kw-input" placeholder="' + esc(placeholder) + '">' +
+      '<button type="button" class="sm primary" data-act="kw-add">添加</button></div>' +
+      '<div class="kw-list"></div></div>';
+  }
+  function initKwEditors(f) {
+    var dgId = (f.dungeon && f.dungeon.id) || (window.DYDungeon && window.DYDungeon.ALL && window.DYDungeon.ALL[0] ? window.DYDungeon.ALL[0].id : "");
+    var kw = (DG_KW && DG_KW[dgId]) || {};
+    setupKwEditor(kwEl("pnames"), f.pickupNames || []);
+    setupKwEditor(kwEl("dg-kw-pickup"), kw.pickup || []);
+    setupKwEditor(kwEl("dg-kw-skip"), kw.skip || []);
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var t = e.target;
+    if (!t || !t.classList || !t.classList.contains("kw-input")) return;
+    e.preventDefault();
+    var ed = t.closest(".kw-editor");
+    var btn = ed && ed.querySelector('[data-act="kw-add"]');
+    if (btn) btn.click();
+  });
+  document.addEventListener("toggle", function (e) {
+    var d = e.target;
+    if (!d || !d.classList || !d.classList.contains("kw-item") || !d.open) return;
+    var box = d.parentElement;
+    if (!box) return;
+    for (var i = 0; i < box.children.length; i++) {
+      var x = box.children[i];
+      if (x !== d && x.tagName === "DETAILS" && x.classList.contains("kw-item")) x.open = false;
+    }
+  }, true);
+  function exitOptions(cur) {
+    var list = EXITS.slice();
+    if (cur && list.indexOf(cur) < 0) list.push(cur);
+    return list.map(function (x) {
+      return '<option value="' + esc(x) + '"' + (x === cur ? " selected" : "") + ">" + esc(x) + "</option>";
+    }).join("");
+  }
+
+  function renderFarmForm(a) {
+    api("/api/accounts/" + encodeURIComponent(a.id) + "/config").then(function (cfg) {
+      formVer = cfg.version === undefined ? null : Number(cfg.version);
+      var f = (cfg.effective && cfg.effective.farm) || {};
+      FORM_FARM = JSON.parse(JSON.stringify(f));
+      if (FORM_FARM.dungeon) {
+        delete FORM_FARM.dungeon.learned;
+        delete FORM_FARM.dungeon.keywords;
+      }
+      DG_KW = JSON.parse(JSON.stringify((f.dungeon && f.dungeon.keywords) || {}));
+      var pot = f.potions || {};
+      var potHp = pot.hp || {};
+      var potMp = pot.mp || {};
+      var hpPctVal = potHp.pct === undefined ? 35 : potHp.pct;
+      var mpPctVal = potMp.pct === undefined ? 20 : potMp.pct;
+      var sk = f.skills || {};
+      var route = Array.isArray(f.route) ? f.route : [];
+      var overrides = cfg.overrides || {};
+      var hasOv = Object.keys(overrides).length > 0;
+      $("#tabbody").innerHTML =
+        '<div class="card"><div class="muted">基于方案 <b>' + esc(a.profileId) + "</b>" + (hasOv ? " + 本地覆盖" : "") + "</div>" +
+        "<label class='c' style='margin-top:8px'><input type='checkbox' id='f-enabled'" + (f.enabled !== false ? " checked" : "") + "> 启用挂机（关闭=只监控不操作；临时停用请用左侧「暂停」）</label>" +
+        "<label class='c'><input type='checkbox' id='f-fight'" + (f.fight !== false ? " checked" : "") + "> 开启战斗（刷完本房间的怪、捡完物品再换房间；关闭则只走房间）</label>" +
+        '<div class="grid2">' +
+        '<label class="f"><span>攻击方式</span><select id="f-mode"><option value="group"' + (f.attackMode === "group" ? " selected" : "") + '>群攻优先</option><option value="single"' + (f.attackMode !== "group" ? " selected" : "") + ">单体</option></select></label>" +
+        '<label class="f"><span>路线模式</span><select id="f-rmode"><option value="loop"' + (f.routeMode === "loop" || f.routeMode === "sequence" || (!f.routeMode) ? " selected" : "") + '>循环模式（走完从头再来）</option><option value="once"' + (f.routeMode === "once" || f.routeMode === "normal" ? " selected" : "") + '>普通模式（走完停在最后一个房间）</option></select></label>' +
+        "</div>" +
+
+        "<label class='c'><input type='checkbox' id='f-elite'" + (f.skipElite !== false ? " checked" : "") + "> 跳过 [精] 精英</label>" +
+        '<div class="rowline"><label class="c" style="margin:0;flex:1"><input type="checkbox" id="f-pickup"' + (f.pickup !== false ? " checked" : "") + '> 自动拾取（开启后只捡下面的关键字/技能书/元素石）</label>' +
+        '<button type="button" class="sm" data-act="pickup-help" title="查看详细拾取规则">?</button></div>' +
+        '<div class="kw-field"><span class="kw-title">优先拾取关键字（包含即拾取，最高优先级）</span>' + kwEditorHtml("pnames", "输入关键字，例如：魂石") + '</div>' +
+        "<label class='c'><input type='checkbox' id='f-books'" + (f.pickupBooks !== false ? " checked" : "") + "> 拾取技能书（《》；关掉后只在关键字命中时捡）</label>" +
+        "<label class='c'><input type='checkbox' id='f-gems'" + (f.pickupGems !== false ? " checked" : "") + "> 拾取元素石（红宝石/蓝宝石/水晶/绿宝石；关掉后只在关键字命中时捡）</label>" +
+        "<label class='c'><input type='checkbox' id='f-hp-on'" + (potHp.enabled !== false ? " checked" : "") + "> 自动加血（战斗页点血条后的 +）</label>" +
+        '<label class="f"><span>加血阈值 %：<b id="lbl-hp">' + esc(hpPctVal) + '</b></span><input type="range" id="f-hp" min="1" max="100" value="' + esc(hpPctVal) + '"></label>' +
+        "<label class='c'><input type='checkbox' id='f-mp-on'" + (potMp.enabled !== false ? " checked" : "") + "> 自动加魔（战斗页点蓝条后的 +）</label>" +
+        '<label class="f"><span>加魔阈值 %：<b id="lbl-mp">' + esc(mpPctVal) + '</b></span><input type="range" id="f-mp" min="1" max="100" value="' + esc(mpPctVal) + '"></label>' +
+        "</div></div>" +
+        '<div class="card"><b>路线</b><div class="muted">按顺序点击的出口，从下拉框选择东/西/南/北。</div>' +
+        '<div id="route-list" style="margin:8px 0"></div>' +
+        '<div class="rowline"><select id="route-new" style="flex:1">' + exitOptions("") + '</select>' +
+        '<button data-act="route-add">添加</button></div>' +
+        '</div>' +
+        (function () {
+          var dgCfg = f.dungeon || {};
+          var dgAll = (window.DYDungeon && window.DYDungeon.ALL) || [];
+          if (!dgAll.length) return "";
+          var dgId = dgCfg.id || dgAll[0].id;
+          var learned = (dgCfg.learned || {})[dgId] || {};
+          var dgCur = window.DYDungeon.byId(dgId);
+          var stepOptions = '<option value="-1"' + (Number(dgCfg.startStep) < 0 ? " selected" : "") + ">从头开始</option>";
+          dgCur.steps.forEach(function (st, i) {
+            var nm = window.DYDungeon.roomOf ? window.DYDungeon.roomOf(st, i, learned) : learned[String(i)];
+            stepOptions += '<option value="' + i + '"' + (Number(dgCfg.startStep) === i ? " selected" : "") + ">第 " + (i + 1) + " 步" + (nm ? " · " + esc(nm) : "") + "</option>";
+          });
+          return '<div class="card"><b>副本模式</b>' +
+            '<div class="muted">勾选后按副本脚本走（忽略上面的路线）；房间名与路线都取自内置流程，可直接从中途某一步继续。</div>' +
+            '<label class="c" style="margin-top:8px"><input type="checkbox" id="f-dg-on"' + (dgCfg.enabled ? " checked" : "") + "> 启用副本模式</label>" +
+            '<label class="f"><span>副本</span><select id="f-dg-id">' +
+            dgAll.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === dgId ? " selected" : "") + ">" + esc(d.name) + "</option>"; }).join("") +
+            "</select></label>" +
+            '<label class="f"><span>起始步骤</span><select id="f-dg-step">' + stepOptions + "</select></label>" +
+            '<label class="c"><input type="checkbox" id="f-dg-repeat"' + (dgCfg.repeat ? " checked" : "") + "> 重复打（完成后自动重新进入副本；全部次数打完暂停脚本）</label>" +
+            '<label class="f"><span>重复次数</span><input type="number" id="f-dg-repeat-count" min="1" max="99" value="' + esc(Math.max(1, Math.floor(Number(dgCfg.repeatCount) || 1))) + '"></label>' +
+            '<div class="kw-field"><span class="kw-title">副本关键字拾取（和上面的全局关键字叠加）<button type="button" class="sm" data-act="help" data-help="dg-kw-pickup" title="说明" style="margin-left:6px">?</button></span>' + kwEditorHtml("dg-kw-pickup", "输入关键字，例如：碎片") + '</div>' +
+            '<div class="kw-field"><span class="kw-title">副本关键字不拾取（优先级最高，命中即不捡）<button type="button" class="sm" data-act="help" data-help="dg-kw-skip" title="说明" style="margin-left:6px">?</button></span>' + kwEditorHtml("dg-kw-skip", "输入关键字，例如：药水") + '</div>' +
+            '<div class="muted" id="f-dg-learned">内置流程共 ' + dgCur.steps.length + ' 步；当前房间在流程中时可自动定位。</div></div>';
+        })() +
+        '<div class="card"><b>默认技能 / 怪物绑定</b>' +
+        '<div class="muted">游戏会按人物的「默认技能」自动释放；默认不自动切换。打开后按怪物绑定切技能，没绑定的怪物切到下面的默认技能，找不到目标技能时保持不变。</div>' +
+        '<label class="c" style="margin-top:8px"><input type="checkbox" id="f-skill-auto"' + (sk.auto === true ? " checked" : "") + "> 按怪物自动切换技能</label>" +
+        '<label class="f"><span>默认技能（没绑定的怪物切到它；留空=不改动，找不到该技能时也保持不变）</span><input id="f-skill-default" value="' + esc(sk.default || "") + '" placeholder="可留空"></label>' +
+        '<div class="f"><span>怪物 → 技能（怪物名按包含匹配）</span><div id="skill-map"></div>' +
+        '<button class="sm" data-act="skillmap-add">+ 绑定</button></div></div>' +
+        '<div class="rowline" style="margin:4px 0 0"><button class="primary" data-act="save-farm">保存挂机设置</button>' +
+        '<button data-act="reset-farm">清空本地覆盖</button></div>';
+      initKwEditors(f);
+      if ($("#f-dg-repeat") && $("#f-dg-repeat-count")) {
+        var syncDgRepeat = function () { $("#f-dg-repeat-count").disabled = !$("#f-dg-repeat").checked; };
+        $("#f-dg-repeat").addEventListener("change", syncDgRepeat);
+        syncDgRepeat();
+      }
+      $("#f-hp").addEventListener("input", function () { $("#lbl-hp").textContent = this.value; });
+      if ($("#f-dg-id")) {
+        $("#f-dg-id").addEventListener("change", function () {
+          var dg = window.DYDungeon && window.DYDungeon.byId(this.value);
+          if (!dg) return;
+          var learned = (((f.dungeon || {}).learned || {})[this.value]) || {};
+          var opts = '<option value="-1">从头开始</option>';
+          dg.steps.forEach(function (st, i) {
+            var nm = window.DYDungeon.roomOf ? window.DYDungeon.roomOf(st, i, learned) : learned[String(i)];
+            opts += '<option value="' + i + '">第 ' + (i + 1) + ' 步' + (nm ? " · " + esc(nm) : "") + "</option>";
+          });
+          $("#f-dg-step").innerHTML = opts;
+          /* 切换副本：先暂存旧副本的关键字，再显示新副本的关键字 */
+          DG_KW = DG_KW || {};
+          var prev = this.getAttribute("data-prev") || (FORM_FARM.dungeon && FORM_FARM.dungeon.id) || "";
+          if (prev) DG_KW[prev] = { pickup: kwGet("dg-kw-pickup"), skip: kwGet("dg-kw-skip") };
+          this.setAttribute("data-prev", this.value);
+          var kw = DG_KW[this.value] || {};
+          kwSet("dg-kw-pickup", kw.pickup || []);
+          kwSet("dg-kw-skip", kw.skip || []);
+        });
+      }
+      $("#f-mp").addEventListener("input", function () { $("#lbl-mp").textContent = this.value; });
+      function drawRoute() {
+        var box = $("#route-list");
+        box.innerHTML = route.length
+          ? route.map(function (r, i) {
+              return '<div class="rowline"><select data-route="' + i + '" style="flex:1">' + exitOptions(r) + '</select>' +
+                '<button class="sm" data-act="route-up" data-i="' + i + '">↑</button>' +
+                '<button class="sm" data-act="route-down" data-i="' + i + '">↓</button>' +
+                '<button class="sm danger" data-act="route-del" data-i="' + i + '">×</button></div>';
+            }).join("")
+          : '<div class="muted">（空）</div>';
+      }
+      drawRoute();
+      $("#route-list")._route = route;
+      $("#route-list").addEventListener("change", function (e) {
+        var i = e.target.getAttribute("data-route");
+        if (i !== null) route[Number(i)] = e.target.value;
+      });
+      $("#route-list")._draw = drawRoute;
+      $("#route-list")._get = function () { return route; };
+
+      var skillMap = Array.isArray(sk.map) ? sk.map.map(function (x) { return { monster: x.monster || "", skill: x.skill || "" }; }) : [];
+      function drawSkills() {
+        var box = $("#skill-map");
+        box.innerHTML = skillMap.length
+          ? skillMap.map(function (x, i) {
+              return '<div class="rowline">' +
+                '<input data-sk-monster="' + i + '" value="' + esc(x.monster) + '" placeholder="怪物名" style="flex:1">' +
+                '<input data-sk-skill="' + i + '" value="' + esc(x.skill) + '" placeholder="技能名" style="flex:1">' +
+                '<button class="sm danger" data-act="skillmap-del" data-i="' + i + '">×</button></div>';
+            }).join("")
+          : '<div class="muted">（没有绑定）</div>';
+      }
+      drawSkills();
+      $("#skill-map")._draw = drawSkills;
+      $("#skill-map")._get = function () { return skillMap; };
+      $("#skill-map").addEventListener("input", function (e) {
+        var mi = e.target.getAttribute("data-sk-monster");
+        var si = e.target.getAttribute("data-sk-skill");
+        if (mi !== null) skillMap[Number(mi)].monster = e.target.value;
+        if (si !== null) skillMap[Number(si)].skill = e.target.value;
+      });
+    });
+  }
+  function collectFarm() {
+    var routeBox = $("#route-list");
+    var route = (routeBox && routeBox._get ? routeBox._get() : []).filter(function (x) { return String(x).trim(); });
+    return {
+      enabled: $("#f-enabled").checked,
+      fight: $("#f-fight").checked,
+      attackMode: $("#f-mode").value,
+      skipElite: $("#f-elite").checked,
+      pickup: $("#f-pickup").checked,
+      pickupNames: kwGet("pnames"),
+      pickupBooks: $("#f-books").checked,
+      pickupGems: $("#f-gems").checked,
+      potions: {
+        hp: { enabled: $("#f-hp-on").checked, pct: Number($("#f-hp").value) },
+        mp: { enabled: $("#f-mp-on").checked, pct: Number($("#f-mp").value) }
+      },
+      skills: {
+        auto: $("#f-skill-auto").checked,
+        default: $("#f-skill-default").value.trim(),
+        map: (($("#skill-map") && $("#skill-map")._get && $("#skill-map")._get()) || [])
+          .filter(function (x) { return x.monster.trim() && x.skill.trim(); })
+      },
+      routeMode: $("#f-rmode").value,
+      route: route,
+      dungeon: $("#f-dg-on")
+        ? {
+            enabled: $("#f-dg-on").checked,
+            id: $("#f-dg-id").value,
+            startStep: Number($("#f-dg-step").value),
+            repeat: $("#f-dg-repeat").checked,
+            repeatCount: Math.max(1, Math.floor(Number($("#f-dg-repeat-count").value) || 1)),
+            keywords: (function () {
+              var base = JSON.parse(JSON.stringify(DG_KW || {}));
+              var id = $("#f-dg-id").value;
+              if (kwEl("dg-kw-pickup") && kwEl("dg-kw-skip")) {
+                base[id] = { pickup: kwGet("dg-kw-pickup"), skip: kwGet("dg-kw-skip") };
+              }
+              return base;
+            })()
+          }
+        : (FORM_FARM && FORM_FARM.dungeon) || { enabled: false, id: "mishi", startStep: -1, repeat: false, repeatCount: 1 }
+    };
+  }
+
+  /* ---------------- 规则：可视化编辑器 ---------------- */
+  var RULES = [];
+  var ACT_TYPES = { click: "点击标签", wait: "等待", log: "写日志", stop: "暂停挂机" };
+  var OPS = ["<", "<=", ">", ">=", "==", "!="];
+
+  function actType(a) {
+    if (a.click !== undefined) return "click";
+    if (a.wait !== undefined) return "wait";
+    if (a.log !== undefined) return "log";
+    return "stop";
+  }
+  function setActType(a, type) {
+    delete a.click; delete a.wait; delete a.log; delete a.stop;
+    delete a.index; delete a.contains;
+    if (type === "click") a.click = "";
+    else if (type === "wait") a.wait = 500;
+    else if (type === "log") a.log = "";
+    else a.stop = true;
+  }
+
+  function loadRulesForm(a) {
+    api("/api/accounts/" + encodeURIComponent(a.id) + "/config").then(function (cfg) {
+      formVer = cfg.version === undefined ? null : Number(cfg.version);
+      RULES = JSON.parse(JSON.stringify((cfg.effective && cfg.effective.rules) || []));
+      RULES.forEach(function (r) {
+        var when = r.when || (r.when = {});
+        var patterns = when.regex || {};
+        when.regex = Object.keys(patterns).map(function (name) { return { name: name, pattern: patterns[name] }; });
+      });
+      var ov = cfg.overrides || {};
+      var hasOv = Object.keys(ov).length > 0;
+      $("#tabbody").innerHTML =
+        '<div class="card"><div class="muted">基于方案 <b>' + esc(a.profileId) + "</b>" + (hasOv ? " + 本地覆盖" : "") + "</div>" +
+        '<div class="rowline" style="margin-top:8px;flex-wrap:wrap">' +
+        '<button class="primary" data-act="rules-save">保存规则</button>' +
+        '<button data-act="rule-add">+ 新建规则</button>' +
+        "</div>" +
+        '<div id="rules-msg" class="muted" style="margin-top:6px">共 ' + RULES.length + " 条规则，改动后点「保存规则」生效</div></div>" +
+        '<div id="rules-list">' + RULES.map(ruleCard).join("") + "</div>";
+    });
+  }
+
+  function ruleCard(r, i) {
+    if (!r.when) r.when = {};
+    if (!Array.isArray(r.then)) r.then = [];
+    var when = r.when;
+    var regs = when.regex || [];
+    var states = when.state || [];
+    return (
+      '<div class="card rule" data-card="' + i + '">' +
+      '<div class="rowline"><b>规则 ' + (i + 1) + "</b>" +
+      '<label class="c" style="margin:0"><input type="checkbox" data-rule="' + i + '" data-field="enabled"' + (r.enabled !== false ? " checked" : "") + "> 启用</label>" +
+      '<span style="flex:1"></span>' +
+      '<button class="sm danger" data-act="rule-del" data-i="' + i + '">删除</button></div>' +
+      '<div class="grid2">' +
+      '<label class="f"><span>优先级（数字大先执行）</span><input type="number" data-rule="' + i + '" data-field="priority" value="' + esc(r.priority === undefined ? 0 : r.priority) + '"></label>' +
+      '<label class="f"><span>冷却 ms</span><input type="number" data-rule="' + i + '" data-field="cooldownMs" value="' + esc(r.cooldownMs === undefined ? 0 : r.cooldownMs) + '"></label>' +
+      "</div>" +
+      '<div class="sec"><div class="sech">触发条件（全部满足）</div>' +
+      '<label class="f"><span>屏幕上出现这些文字（逗号分隔，可留空）</span><input data-rule="' + i + '" data-field="when.has" value="' + esc((when.has || []).join(",")) + '"></label>' +
+      '<label class="f"><span>屏幕上不出现这些文字</span><input data-rule="' + i + '" data-field="when.missing" value="' + esc((when.missing || []).join(",")) + '"></label>' +
+      '<div class="grid2">' +
+      '<label class="f"><span>每 N 毫秒最多触发一次</span><input type="number" data-rule="' + i + '" data-field="when.everyMs" value="' + esc(when.everyMs || 0) + '"></label>' +
+      '<label class="c" style="align-self:end"><input type="checkbox" data-rule="' + i + '" data-field="when.once"' + (when.once ? " checked" : "") + "> 只触发一次</label>" +
+      "</div>" +
+      stateRows(i, states) +
+      regexRows(i, regs) +
+      "</div>" +
+      '<div class="sec"><div class="sech">执行动作（按顺序）</div>' +
+      (r.then.length ? r.then.map(function (a, j) { return actRow(i, j, a); }).join("") : '<div class="muted">还没有动作</div>') +
+      '<div class="rowline"><button class="sm" data-act="act-add" data-i="' + i + '">+ 动作</button></div>' +
+      "</div></div>"
+    );
+  }
+
+  function actRow(i, j, a) {
+    var t = actType(a);
+    var out = '<div class="rowline" style="flex-wrap:wrap">' +
+      '<select data-rule="' + i + '" data-act="' + j + '" data-field="__type" style="max-width:110px">' +
+      Object.keys(ACT_TYPES).map(function (k) {
+        return '<option value="' + k + '"' + (k === t ? " selected" : "") + ">" + ACT_TYPES[k] + "</option>";
+      }).join("") + "</select>";
+    if (t === "click") {
+      out += '<input data-rule="' + i + '" data-act="' + j + '" data-field="click" value="' + esc(a.click || "") + '" placeholder="标签文字" style="flex:1;min-width:120px">' +
+        '<label class="c" style="margin:0"><input type="checkbox" data-rule="' + i + '" data-act="' + j + '" data-field="contains"' + (a.contains ? " checked" : "") + "> 包含匹配</label>" +
+        '<input type="number" style="width:64px" title="第几个（0 起）" data-rule="' + i + '" data-act="' + j + '" data-field="index" value="' + esc(a.index || 0) + '">';
+    } else if (t === "wait") {
+      out += '<input type="number" style="width:110px" data-rule="' + i + '" data-act="' + j + '" data-field="wait" value="' + esc(a.wait === 0 ? 0 : a.wait || 500) + '"><span class="muted">毫秒</span>';
+    } else if (t === "log") {
+      out += '<input data-rule="' + i + '" data-act="' + j + '" data-field="log" value="' + esc(a.log || "") + '" placeholder="日志内容，可用 {room} {battle.selfHp}" style="flex:1;min-width:140px">';
+    } else {
+      out += '<span class="muted">立刻暂停挂机</span>';
+    }
+    out += '<button class="sm danger" data-act="act-del" data-i="' + i + '" data-j="' + j + '">×</button></div>';
+    return out;
+  }
+
+  function stateRows(i, states) {
+    var out = '<div class="f"><span>按数值判断（例如 生命 &lt; 100）</span>';
+    states.forEach(function (c, k) {
+      out += '<div class="rowline" data-state-row>' +
+        '<input data-state-path value="' + esc(c.path || "") + '" placeholder="battle.selfHp" style="flex:1">' +
+        '<select data-state-op style="width:70px">' +
+        OPS.map(function (op) { return '<option' + (op === (c.op || "<") ? " selected" : "") + ">" + op + "</option>"; }).join("") +
+        "</select>" +
+        '<input data-state-val value="' + esc(c.value === undefined ? "" : c.value) + '" style="width:80px">' +
+        '<button class="sm danger" data-act="state-del" data-i="' + i + '" data-k="' + k + '">×</button></div>';
+    });
+    out += '<button class="sm" data-act="state-add" data-i="' + i + '">+ 数值条件</button></div>';
+    return out;
+  }
+
+  function regexRows(i, regs) {
+    var out = '<div class="f"><span>正则匹配（名字 + 表达式）</span>';
+    regs.forEach(function (reg, n) {
+      out += '<div class="rowline" data-regex-row>' +
+        '<input data-regex-key value="' + esc(reg.name) + '" style="width:90px">' +
+        '<input data-regex-val value="' + esc(reg.pattern) + '" style="flex:1">' +
+        '<button class="sm danger" data-act="regex-del" data-i="' + i + '" data-k="' + n + '">×</button></div>';
+    });
+    out += '<button class="sm" data-act="regex-add" data-i="' + i + '">+ 正则</button></div>';
+    return out;
+  }
+
+  /* 重绘前同步整份草稿，保存时再整理条件。 */
+  function syncCard(i) {
+    var card = document.querySelector('[data-card="' + i + '"]');
+    var r = RULES[i];
+    if (!card || !r) return;
+    r.when.state = Array.prototype.map.call(card.querySelectorAll("[data-state-row]"), function (row) {
+      return {
+        path: row.querySelector("[data-state-path]").value,
+        op: row.querySelector("[data-state-op]").value,
+        value: row.querySelector("[data-state-val]").value
+      };
+    });
+    r.when.regex = Array.prototype.map.call(card.querySelectorAll("[data-regex-row]"), function (row) {
+      return { name: row.querySelector("[data-regex-key]").value, pattern: row.querySelector("[data-regex-val]").value };
+    });
+  }
+  function syncAll() { RULES.forEach(function (_, i) { syncCard(i); }); }
+
+  function collectRules() {
+    return RULES.map(function (r) {
+      var when = Object.assign({}, r.when);
+      var states = [];
+      (when.state || []).forEach(function (c) {
+        var path = c.path.trim();
+        if (!path) return;
+        var n = Number(c.value);
+        states.push({ path: path, op: c.op, value: c.value !== "" && !isNaN(n) ? n : c.value });
+      });
+      if (states.length) when.state = states;
+      else delete when.state;
+      var regs = Object.create(null);
+      (when.regex || []).forEach(function (reg) {
+        var name = reg.name.trim();
+        if (name) regs[name] = reg.pattern;
+      });
+      if (Object.keys(regs).length) when.regex = regs;
+      else delete when.regex;
+      return Object.assign({}, r, { when: when });
+    });
+  }
+
+  function applyRuleEdit(el) {
+    var i = Number(el.getAttribute("data-rule"));
+    var r = RULES[i];
+    if (!r) return;
+    if (!r.when) r.when = {};
+    var field = el.getAttribute("data-field");
+    var j = el.getAttribute("data-act");
+    var val = el.type === "checkbox" ? el.checked : el.value;
+    if (j !== null && j !== undefined) {
+      var a = r.then[Number(j)];
+      if (!a) return;
+      if (field === "__type") return setActType(a, val);
+      if (field === "contains") { a.contains = val; if (!val) delete a.contains; return; }
+      if (field === "index" || field === "wait") { a[field] = Number(val) || 0; return; }
+      a[field] = val;
+      return;
+    }
+    if (field === "enabled") { r.enabled = val; return; }
+    if (field === "priority" || field === "cooldownMs") { r[field] = Number(val) || 0; return; }
+    if (field && field.indexOf("when.") === 0) {
+      var key = field.slice(5);
+      if (key === "has" || key === "missing") {
+        var arr = String(val).split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+        if (arr.length) r.when[key] = arr;
+        else delete r.when[key];
+      } else if (key === "once") {
+        if (val) r.when.once = true;
+        else delete r.when.once;
+      } else if (key === "everyMs") {
+        var n = Number(val) || 0;
+        if (n) r.when.everyMs = n;
+        else delete r.when.everyMs;
+      }
+      return;
+    }
+  }
+
+  function renderRuleList() {
+    var box = $("#rules-list");
+    if (box) box.innerHTML = RULES.map(ruleCard).join("");
+    var msg = $("#rules-msg");
+    if (msg) msg.textContent = "共 " + RULES.length + " 条规则，改动后点「保存规则」生效";
+  }
+
+  /* 稳定序列化：对象键排序后比较，用来判断表单里哪些字段真的改了 */
+  function canon(v) {
+    return JSON.stringify(v, function (k, val) {
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        var o = {};
+        Object.keys(val).sort().forEach(function (kk) { o[kk] = val[kk]; });
+        return o;
+      }
+      return val;
+    });
+  }
+
+  /* 配置在表单打开后被别处改过（应用方案、其他窗口）时，保存会覆盖新值，先确认 */
+  function staleGuard(id) {
+    return api("/api/accounts/" + encodeURIComponent(id) + "/config").then(function (cfg) {
+      var v = cfg.version === undefined ? null : Number(cfg.version);
+      if (formVer === null || v === null || v === formVer) return true;
+      if (!confirm("这份配置在表单打开后被改过（例如应用了方案）。继续保存会用屏幕上的旧值覆盖它，确定保存？")) {
+        formVer = v;
+        renderTab();
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function validateRules() {
+    var errs = [];
+    RULES.forEach(function (r, i) {
+      (r.then || []).forEach(function (a, j) {
+        if (a.click !== undefined && !String(a.click).trim()) errs.push("规则 " + (i + 1) + " 第 " + (j + 1) + " 个动作缺少标签");
+      });
+      if (!(r.then || []).length) errs.push("规则 " + (i + 1) + " 没有动作");
+    });
+    return errs;
+  }
+
+  function loadProfiles(a) {
+    api("/api/profiles").then(function (list) {
+      if (TAB !== "profiles" || SEL !== a.id) return;
+      $("#tabbody").innerHTML =
+        '<div class="card"><div class="rowline"><b>方案</b><span style="flex:1"></span>' +
+        '<button data-act="new-profile">新建方案</button>' +
+        '<button data-act="export-current" class="primary">导出当前配置</button>' +
+        '<button data-act="import-profile">导入到当前账号</button>' +
+        '<input type="file" id="impfile" accept=".json,application/json" data-acct="' + esc(a.id) + '" hidden></div>' +
+        (list.length
+          ? list.map(function (p) {
+              return '<div class="acc"><div class="row"><b>' + esc(p.name) + '</b><span class="muted">' + esc(p.id) + "</span>" +
+                (a && a.profileId === p.id ? '<span class="badge">当前</span>' : "") + "</div>" +
+                '<div class="sub">' + esc(p.description || "") + "</div>" +
+                '<div class="acts">' +
+                '<button class="sm primary" data-act="apply-profile" data-pid="' + esc(p.id) + '">一键应用</button>' +
+                '<button class="sm" data-act="overwrite-profile" data-pid="' + esc(p.id) + '">用当前账号覆盖</button>' +
+                '<button class="sm" data-act="export-profile" data-pid="' + esc(p.id) + '">导出</button>' +
+                (p.id === "default" ? "" : '<button class="sm danger" data-act="del-profile" data-pid="' + esc(p.id) + '">删除</button>') +
+                "</div></div>";
+            }).join("")
+          : '<div class="muted">还没有方案。</div>') +
+        "</div>";
+      var file = $("#impfile");
+      file.addEventListener("change", function () {
+        var f = file.files && file.files[0];
+        if (!f) return;
+        file.value = "";
+        var reader = new FileReader();
+        reader.onerror = function () { toast("无法读取文件", true); };
+        reader.onload = function () {
+          var json;
+          try { json = JSON.parse(reader.result); } catch (e) { return toast("JSON 解析失败: " + e.message, true); }
+          api("/api/import", { method: "POST", body: { acct: a.id, json: json } })
+            .then(function () { toast("已导入为本地覆盖"); })
+            .catch(function (e) { toast(e.message, true); });
+        };
+        reader.readAsText(f);
+      });
+    });
+  }
+
+  function openProfileDialog(acctId) {
+    var acct = ACCTS.filter(function (x) { return x.id === acctId; })[0] || {};
+    PROFILE_DLG = { acct: acctId };
+    $("#dlg-profile-title").textContent = "新建方案";
+    $("#dlg-profile-hint").textContent = "保存当前账号的全部配置（挂机设置、规则、引擎参数，含本地覆盖）为新方案，并自动设为当前方案；之后修改设置不再影响旧方案。";
+    var form = $("#profileform");
+    form.reset();
+    form.elements.name.value = (acct.label || "账号") + " 方案";
+    $("#dlg-profile").showModal();
+    setTimeout(function () {
+      try { form.elements.name.focus(); form.elements.name.select(); } catch (e) {}
+    }, 0);
+  }
+
+  function download(name, obj) {
+    var blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+  }
+
+  /* ---------------- 右栏日志 ---------------- */
+  function renderLogs() {
+    var box = $("#logs");
+    if (logBuf.length > 400) logBuf = logBuf.slice(-400);
+    box.innerHTML = logBuf.map(function (e) {
+      var d = new Date(e.t);
+      var ts = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2);
+      return '<div class="lv-' + esc(e.level) + '">' + ts + " " + esc(e.msg) + "</div>";
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+  }
+  function pollLogs() {
+    var a = cur();
+    $("#logacct").textContent = a ? accountTitle(a) : "";
+    if (!a) return;
+    api("/api/log?acct=" + encodeURIComponent(a.id) + "&since=" + logSince)
+      .then(function (r) {
+        if (r.entries && r.entries.length) {
+          r.entries.forEach(function (e) { logBuf.push(e); });
+          logSince = r.next || logSince;
+          renderLogs();
+        }
+      })
+      .catch(function () {});
+  }
+
+  /* ---------------- 动作 ---------------- */
+  function acctAction(id, action) {
+    return api("/api/accounts/" + encodeURIComponent(id) + "/control", { method: "POST", body: { action: action } });
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    var accEl = e.target.closest(".acc[data-id]");
+    if (!btn) {
+      if (accEl) {
+        SEL = accEl.getAttribute("data-id");
+        localStorage.setItem("dybot.selected", SEL);
+        logSince = 0;
+        logBuf = [];
+        renderAccounts();
+        renderTab();
+        pollLogs();
+      }
+      return;
+    }
+    var act = btn.getAttribute("data-act");
+    var a = cur();
+    var id = accEl ? accEl.getAttribute("data-id") : a && a.id;
+
+    function run(p) {
+      return p.then(function () { return refresh(); }).catch(function (err) { toast(err.message, true); });
+    }
+
+    switch (act) {
+      case "start": case "stop": case "pause": case "resume": case "show": case "hide": case "restart": case "focus":
+        if (!id) return toast("未选择账号", true);
+        e.stopPropagation();
+        return run(acctAction(id, act));
+      case "start-all":
+        return run(Promise.all(ACCTS.map(function (x) { return acctAction(x.id, "start"); })));
+      case "hide-all":
+        return run(Promise.all(ACCTS.map(function (x) { return acctAction(x.id, "hide"); })));
+      case "toggle-current":
+        if (!id) return toast("未选择账号", true);
+        return run(acctAction(id, a && a.state && a.state.run === false ? "resume" : "pause"));
+      case "add-acc":
+        loadAddServers();
+        return $("#dlg-add").showModal();
+      case "kw-add": {
+        var ked = btn.closest(".kw-editor");
+        if (!ked) return;
+        var kinp = ked.querySelector(".kw-input");
+        var kwords = splitKw(kinp ? kinp.value : "");
+        if (!kwords.length) { if (kinp) kinp.focus(); return; }
+        kwAdd(ked, kwords);
+        if (kinp) { kinp.value = ""; kinp.focus(); }
+        return;
+      }
+      case "kw-del": {
+        var ked2 = btn.closest(".kw-editor");
+        if (!ked2 || !ked2._list) return;
+        var kidx = Number(btn.getAttribute("data-i"));
+        if (kidx >= 0 && kidx < ked2._list.length) {
+          ked2._list.splice(kidx, 1);
+          drawKwList(ked2);
+        }
+        return;
+      }
+      case "pickup-help":
+      case "help": {
+        var key = act === "pickup-help" ? "pickup" : (btn.getAttribute("data-help") || "pickup");
+        var titles = { pickup: "拾取规则", "dg-kw-pickup": "副本关键字拾取", "dg-kw-skip": "副本关键字不拾取" };
+        var dlg = $("#dlg-help");
+        if (!dlg) return;
+        $("#dlg-help-title").textContent = titles[key] || "说明";
+        dlg.querySelectorAll("[data-help-pane]").forEach(function (el) {
+          el.hidden = el.getAttribute("data-help-pane") !== key;
+        });
+        return dlg.showModal();
+      }
+      case "cancel-add":
+        return $("#dlg-add").close();
+      case "save-acc":
+        if (!id) return;
+        var acctPatch = collectAccount();
+        if (!acctPatch.label) return toast("请填写备注", true);
+        if (!acctPatch.ser) return toast("请选择服务器", true);
+        return run(
+          api("/api/accounts", { method: "POST", body: Object.assign({ id: id }, acctPatch) })
+            .then(function () { toast("已保存"); if (TAB === "account") renderTab(); })
+        );
+      case "del-acc":
+        if (!id || !confirm("删除账号 " + (a && a.label ? a.label : id) + "？")) return;
+        SEL = null;
+        localStorage.removeItem("dybot.selected");
+        return run(api("/api/accounts/" + encodeURIComponent(id), { method: "DELETE" }));
+      case "save-farm":
+        if (!id) return;
+        var full = collectFarm();
+        var patch = {};
+        Object.keys(full).forEach(function (k) {
+          if (canon(full[k]) !== canon(FORM_FARM ? FORM_FARM[k] : undefined)) patch[k] = full[k];
+        });
+        if (!Object.keys(patch).length) {
+          toast("没有改动");
+          return;
+        }
+        return run(
+          staleGuard(id).then(function (ok) {
+            if (!ok) return null;
+            return api("/api/accounts/" + encodeURIComponent(id) + "/config", { method: "PUT", body: { farm: patch } })
+              .then(function () { toast("挂机设置已保存"); renderTab(); });
+          })
+        );
+      case "reset-farm":
+        if (!id) return;
+        return run(
+          api("/api/accounts/" + encodeURIComponent(id) + "/config", { method: "GET" })
+            .then(function () { return api("/api/accounts/" + encodeURIComponent(id) + "/apply-profile", { method: "POST", body: { profileId: a.profileId } }); })
+            .then(function () { toast("已清空本地覆盖"); renderTab(); })
+        );
+      case "route-add": {
+        var box = $("#route-list");
+        var v = ($("#route-new").value || "").trim();
+        if (!v || !box || !box._get) return;
+        box._get().push(v);
+        $("#route-new").selectedIndex = 0;
+        box._draw();
+        return;
+      }
+      case "skillmap-add": {
+        var sb = $("#skill-map");
+        if (!sb || !sb._get) return;
+        sb._get().push({ monster: "", skill: "" });
+        sb._draw();
+        return;
+      }
+      case "skillmap-del": {
+        var sb2 = $("#skill-map");
+        if (!sb2 || !sb2._get) return;
+        sb2._get().splice(Number(btn.getAttribute("data-i")), 1);
+        sb2._draw();
+        return;
+      }
+      case "route-up": case "route-down": case "route-del": {
+        var rb = $("#route-list");
+        var i = Number(btn.getAttribute("data-i"));
+        var arr = rb._get();
+        if (act === "route-del") arr.splice(i, 1);
+        else {
+          var j = act === "route-up" ? i - 1 : i + 1;
+          if (j < 0 || j >= arr.length) return;
+          var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+        }
+        rb._draw();
+        return;
+      }
+      case "rules-save":
+        if (!id) return;
+        syncAll();
+        var verrs = validateRules();
+        if (verrs.length) { $("#rules-msg").textContent = "无法保存: " + verrs.join("；"); return; }
+        return run(
+          staleGuard(id).then(function (ok) {
+            if (!ok) return null;
+            return api("/api/accounts/" + encodeURIComponent(id) + "/config", { method: "PUT", body: { rules: collectRules() } })
+              .then(function () { toast("规则已保存并生效"); renderTab(); });
+          })
+        );
+      case "rule-add": case "rule-del": case "act-add": case "act-del":
+      case "state-add": case "state-del": case "regex-add": case "regex-del": {
+        syncAll();
+        var ri = Number(btn.getAttribute("data-i"));
+        var r = RULES[ri];
+        switch (act) {
+          case "rule-add": RULES.push({ enabled: true, priority: 0, cooldownMs: 1000, when: {}, then: [] }); break;
+          case "rule-del": RULES.splice(ri, 1); break;
+          case "act-add": r.then.push({ click: "" }); break;
+          case "act-del": r.then.splice(Number(btn.getAttribute("data-j")), 1); break;
+          case "state-add": r.when.state.push({ path: "", op: "<", value: 0 }); break;
+          case "state-del": r.when.state.splice(Number(btn.getAttribute("data-k")), 1); break;
+          case "regex-add": {
+            var regs = r.when.regex;
+            var names = new Set(regs.map(function (reg) { return reg.name.trim(); }));
+            var suffix = regs.length + 1;
+            while (names.has("re" + suffix)) suffix++;
+            regs.push({ name: "re" + suffix, pattern: "" });
+            break;
+          }
+          case "regex-del": r.when.regex.splice(Number(btn.getAttribute("data-k")), 1); break;
+        }
+        return renderRuleList();
+      }
+      case "import-profile": {
+        var picker = $("#impfile");
+        if (TAB === "profiles" && picker && picker.getAttribute("data-acct") === id) picker.click();
+        return;
+      }
+      case "export-current": {
+        if (!id) return toast("未选择账号", true);
+        api("/api/export?acct=" + encodeURIComponent(id)).then(function (cfg) {
+          download("config-" + (a.label || id) + ".json", { farm: cfg.farm || {}, rules: cfg.rules || [], settings: cfg.settings || {} });
+          toast("已导出挂机设置与规则");
+        }).catch(function (err) { toast(err.message, true); });
+        return;
+      }
+      case "new-profile": {
+        if (!id) return toast("未选择账号", true);
+        return openProfileDialog(id);
+      }
+      case "cancel-profile":
+        $("#dlg-profile").close();
+        return;
+      case "apply-profile":
+        if (!id) return;
+        return run(
+          api("/api/accounts/" + encodeURIComponent(id) + "/apply-profile", { method: "POST", body: { profileId: btn.getAttribute("data-pid") } })
+            .then(function () { toast("已应用方案（本地覆盖已清空）"); renderTab(); })
+        );
+      case "overwrite-profile": {
+        var pid = btn.getAttribute("data-pid");
+        if (!confirm("用当前账号的有效配置覆盖方案 " + pid + "？")) return;
+        return run(
+          api("/api/accounts/" + encodeURIComponent(id) + "/config", { method: "GET" })
+            .then(function (cfg) {
+              return api("/api/profiles/" + encodeURIComponent(pid), { method: "PUT", body: cfg.effective });
+            })
+            .then(function () { toast("方案已更新"); })
+        );
+      }
+      case "export-profile":
+        api("/api/profiles/" + encodeURIComponent(btn.getAttribute("data-pid"))).then(function (p) {
+          download("profile-" + p.id + ".json", { farm: p.farm, rules: p.rules, settings: p.settings });
+        });
+        return;
+      case "del-profile": {
+        var pid2 = btn.getAttribute("data-pid");
+        if (!confirm("删除方案 " + pid2 + "？引用它的账号会回退到 default。")) return;
+        return run(api("/api/profiles/" + encodeURIComponent(pid2), { method: "DELETE" }).then(function () { renderTab(); }));
+      }
+      case "inspector-toggle": {
+        if (!id) return toast("未选择账号", true);
+        var field = btn.getAttribute("data-field");
+        return run(
+          api("/api/accounts/" + encodeURIComponent(id) + "/config")
+            .then(function (cfg) {
+              var farm0 = (cfg.effective && cfg.effective.farm) || {};
+              var patch = {};
+              if (field === "enabled") {
+                patch.enabled = farm0.enabled === false;
+              } else if (field === "pickup") {
+                patch.pickup = farm0.pickup === false;
+              } else if (field === "potions") {
+                var p0 = farm0.potions || {};
+                var hp0 = p0.hp || {}, mp0 = p0.mp || {};
+                var current = hp0.enabled !== false && mp0.enabled !== false;
+                var next = !current;
+                patch.potions = {
+                  hp: Object.assign({}, hp0, { enabled: next }),
+                  mp: Object.assign({}, mp0, { enabled: next })
+                };
+              } else {
+                throw new Error("未知开关");
+              }
+              return api("/api/accounts/" + encodeURIComponent(id) + "/config", { method: "PUT", body: { farm: patch } });
+            })
+            .then(function () {
+              INSPECTOR_CFG.config = null;
+              toast("设置已更新");
+              renderTab();
+            })
+        );
+      }
+      case "clearlog":
+        logBuf = [];
+        logSince = 0;
+        renderLogs();
+        return;
+    }
+  });
+
+  /* 普通字段即时更新，条件行在重绘或保存前同步。 */
+  $("#tabbody").addEventListener("input", function (e) {
+    var field = e.target.getAttribute("data-field");
+    if (field && field !== "__type") applyRuleEdit(e.target);
+  });
+  $("#tabbody").addEventListener("change", function (e) {
+    var el = e.target;
+    if (el.tagName !== "SELECT") return;
+    if (el.getAttribute("data-field") === "__type") {
+      syncAll();
+      applyRuleEdit(el);
+      renderRuleList();
+    }
+  });
+
+  $("#tabs").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-tab]");
+    if (!b) return;
+    TAB = b.getAttribute("data-tab");
+    Array.prototype.forEach.call($("#tabs").children, function (x) {
+      x.classList.toggle("on", x.getAttribute("data-tab") === TAB);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-top-tab]"), function (x) {
+      x.classList.toggle("active", x.getAttribute("data-top-tab") === TAB);
+    });
+    renderTab();
+  });
+
+  document.addEventListener("click", function (e) {
+    var top = e.target.closest ? e.target.closest("[data-top-tab]") : null;
+    if (!top) return;
+    var tabButton = document.querySelector('#tabs [data-tab="' + top.getAttribute("data-top-tab") + '"]');
+    if (tabButton) tabButton.click();
+  });
+
+  $("#addform").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = new FormData(e.target);
+    var serverSel = $("#add-server");
+    var serverOpt = serverSel && serverSel.options[serverSel.selectedIndex];
+    var serverSer = serverOpt ? String(serverOpt.value || "").trim() : "";
+    var serverName = serverOpt ? String(serverOpt.getAttribute("data-name") || "").trim() : "";
+    var body = {
+      url: String(f.get("url") || "").trim(),
+      serverName: serverName,
+      headless: f.get("headless") === "on"
+    };
+    if (serverSer) body.ser = serverSer;
+    api("/api/accounts", { method: "POST", body: body })
+      .then(function (acc) {
+        $("#dlg-add").close();
+        SEL = acc.id;
+        localStorage.setItem("dybot.selected", acc.id);
+        if (f.get("autoStart") === "on") return acctAction(acc.id, "start");
+        return null;
+      })
+      .then(function () { toast("账号已添加"); return refresh(); })
+      .catch(function (err) { toast(err.message === "duplicate uid" ? "duplicate uid：该 uid 已存在" : err.message, true); });
+  });
+  $("#dlg-profile").addEventListener("close", function () { PROFILE_DLG = null; });
+  $("#profileform").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var ctx = PROFILE_DLG;
+    if (!ctx) return;
+    var form = e.target;
+    var name = String(form.elements.name.value || "").trim();
+    if (!name) { toast("请填写方案名称", true); form.elements.name.focus(); return; }
+    var description = String(form.elements.description.value || "").trim();
+    var acctPath = "/api/accounts/" + encodeURIComponent(ctx.acct);
+    var submitBtn = form.querySelector("button[type='submit']");
+    if (submitBtn) submitBtn.disabled = true;
+    api(acctPath + "/snapshot", { method: "POST", body: { name: name, description: description } })
+      .then(function (prof) {
+        return api(acctPath + "/apply-profile", { method: "POST", body: { profileId: prof.id } }).then(function () { return prof; });
+      })
+      .then(function (prof) {
+        $("#dlg-profile").close();
+        toast("已保存并应用方案：" + prof.name);
+        return refresh().catch(function () {}).then(function () { renderTab(); });
+      })
+      .catch(function (err) { toast(err.message, true); })
+      .then(function () { if (submitBtn) submitBtn.disabled = false; });
+  });
+
+  /* ---------------- 主循环 ---------------- */
+  function refresh() {
+    return api("/api/accounts").then(function (list) {
+      ACCTS = list;
+      if (!SEL && list.length) {
+        SEL = list[0].id;
+        localStorage.setItem("dybot.selected", SEL);
+      }
+      renderAccounts();
+      renderSummary();
+      if (TAB === "status") renderTab();
+    });
+  }
+  timer = setInterval(function () {
+    refresh().catch(function () {});
+    pollLogs();
+  }, 1000);
+  refresh().catch(function (e) { toast("连接控制中枢失败: " + e.message, true); });
+  pollLogs();
+
+  /* 移动端/平板：账号、控制台、日志三视图切换（只控制显示，不影响原有逻辑） */
+  function setMView(v) {
+    document.body.setAttribute("data-mview", v);
+    var nav = document.getElementById("mnav");
+    if (!nav) return;
+    Array.prototype.forEach.call(nav.children, function (x) {
+      x.classList.toggle("on", x.getAttribute("data-mnav") === v);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var navBtn = e.target.closest ? e.target.closest("[data-mnav]") : null;
+    if (navBtn) { setMView(navBtn.getAttribute("data-mnav")); return; }
+    if (!window.matchMedia || !window.matchMedia("(max-width: 860px)").matches) return;
+    if (document.body.getAttribute("data-mview") !== "left") return;
+    if (e.target.closest("[data-act]")) return;
+    if (e.target.closest(".acc[data-id]")) setMView("mid");
+  });
+})();
+</script>
+</body>
+</html>
+

@@ -1,0 +1,42 @@
+{
+  "name": "dygame-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "地狱之门 H5 多账号挂机桌面端",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "dist:android": "node android/build.mjs"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.dygame.bot",
+    "productName": "HellGateBot",
+    "files": [
+      "main.js",
+      "hub.js",
+      "mirror.js",
+      "bot/**",
+      "dashboard.html",
+      "rules.default.json",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.utilities"
+    },
+    "publish": null,
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

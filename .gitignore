@@ -1,0 +1,11 @@
+node_modules/
+dist/
+android/build/
+android/dist/
+.android/
+.tmp/
+cache/
+logs/
+*.log
+*.err
+android/debug.keystore

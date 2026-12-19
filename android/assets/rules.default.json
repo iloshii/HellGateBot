@@ -1,0 +1,131 @@
+{
+  "farm": {
+    "enabled": true,
+    "fight": true,
+    "attackMode": "group",
+    "skipElite": true,
+    "pickup": true,
+    "pickupNames": [],
+    "pickupBooks": true,
+    "pickupGems": true,
+    "potions": {
+      "hp": {
+        "enabled": true,
+        "pct": 35
+      },
+      "mp": {
+        "enabled": true,
+        "pct": 20
+      }
+    },
+    "route": [
+      "西",
+      "东"
+    ],
+    "routeMode": "loop",
+    "dismiss": [
+      "下次再说",
+      "返回游戏",
+      "返回房间",
+      "确定",
+      "返回"
+    ],
+    "blocked": [
+      "商城",
+      "拍卖",
+      "购买",
+      "充值",
+      "VIP卡",
+      "挂机",
+      "交易",
+      "邮件",
+      "删除",
+      "丢弃",
+      "出售"
+    ],
+    "skills": {
+      "auto": false,
+      "default": "",
+      "map": []
+    },
+    "dungeon": {
+      "enabled": false,
+      "id": "mishi",
+      "startStep": -1,
+      "learned": {},
+      "repeat": false,
+      "repeatCount": 1
+    }
+  },
+  "settings": {
+    "loopTickMs": 800,
+    "minActionMs": 250,
+    "jitterMs": 150,
+    "maxActionsPerMin": 120,
+    "unknownTimeoutMs": 10000,
+    "coordMode": "auto",
+    "statsProbeMs": 60000,
+    "logClicks": true,
+    "battleViewMs": 1200
+  },
+  "rules": [
+    {
+      "enabled": true,
+      "priority": 10,
+      "cooldownMs": 1000,
+      "when": {
+        "has": [
+          "【安全提示】"
+        ]
+      },
+      "then": [
+        {
+          "click": "下次再说"
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "priority": 10,
+      "cooldownMs": 60000,
+      "when": {
+        "has": [
+          "属性"
+        ],
+        "missing": [
+          "我要领取时薪"
+        ],
+        "everyMs": 3600000
+      },
+      "then": [
+        {
+          "click": "时薪"
+        },
+        {
+          "wait": 900
+        }
+      ]
+    },
+    {
+      "enabled": false,
+      "priority": 20,
+      "cooldownMs": 1000,
+      "when": {
+        "has": [
+          "我要领取时薪"
+        ]
+      },
+      "then": [
+        {
+          "click": "我要领取时薪"
+        },
+        {
+          "log": "领取时薪 room={room}"
+        },
+        {
+          "click": "返回房间"
+        }
+      ]
+    }
+  ]
+}
