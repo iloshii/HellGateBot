@@ -253,6 +253,8 @@ function startHub(opts) {
         pickup: false,
         pickupBooks: false,
         pickupGems: false,
+        route: [],
+        routeMode: "stay",
         potions: { hp: { enabled: false }, mp: { enabled: false } }
       },
       rules: (Array.isArray(srcRules) ? srcRules : []).map((r) => (isObj(r) ? { ...r, enabled: false } : r))

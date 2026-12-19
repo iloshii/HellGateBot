@@ -105,7 +105,8 @@ async function setup({ farm = {}, rules = [], run = true, mobile = false, touchA
     state: () => context.__dybot.state(),
     poll: intervals[0], flush: intervals[1],
     toggle: async () => { events.get("#dybot-toggleclick")(); await setImmediate(); },
-    pause: context.__dybot.pause
+    pause: context.__dybot.pause,
+    advance: (ms) => { now += ms; },
   };
 }
 
@@ -161,6 +162,26 @@ test("启动时暂停和最终按钮禁点仍生效", async () => {
   assert.deepEqual(h.clicks, []);
   h.flush();
   assert.ok(h.messages.includes("已阻止点击: 购买"));
+});
+
+test("不移动模式只启用挂机时每五秒点击一次查看", async () => {
+  const h = await setup({ farm: { enabled: true, fight: false, pickup: false, routeMode: "stay", route: [] } });
+  h.scene("你站在「石牢一」", "东", ["石牢二"], ["查看"]);
+  await h.tick();
+  assert.deepEqual(h.clicks, ["查看"]);
+  h.advance(4859);
+  await h.tick();
+  assert.deepEqual(h.clicks, ["查看"]);
+  h.advance(1);
+  await h.tick();
+  assert.deepEqual(h.clicks, ["查看", "查看"]);
+});
+
+test("空路线即使旧配置仍为循环模式也不会选择首个出口", async () => {
+  const h = await setup({ farm: { fight: false, routeMode: "loop", route: [] } });
+  h.scene("你站在「石牢一」", "东", ["石牢二"], ["查看"]);
+  await h.tick();
+  assert.deepEqual(h.clicks, ["查看"]);
 });
 
 test("单次路线在失败后重试原出口，等待换房后才走下一步", async () => {

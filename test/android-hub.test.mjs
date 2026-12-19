@@ -185,6 +185,8 @@ test("安卓 hub：新账号默认配置所有勾选项都关闭", async () => {
   }
   assert.equal(farm.potions.hp.enabled, false);
   assert.equal(farm.potions.mp.enabled, false);
+  assert.deepEqual(farm.route, []);
+  assert.equal(farm.routeMode, "stay");
   assert.ok(cfg.effective.rules.length > 0);
   assert.ok(cfg.effective.rules.every((r) => r.enabled === false));
 });

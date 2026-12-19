@@ -28,8 +28,8 @@
     pickupGems: true,
     potions: { hp: { enabled: true, pct: 35 }, mp: { enabled: true, pct: 20 } },
     skills: { auto: false, default: "", map: [] },
-    route: ["西", "东"],
-    routeMode: "loop",
+    route: [],
+    routeMode: "stay",
     dismiss: ["下次再说", "返回游戏", "返回房间", "确定", "返回"],
     blocked: [],
     dungeon: { enabled: false, id: "mishi", startStep: -1, learned: {}, keywords: {}, repeat: false, repeatCount: 1 }
@@ -229,7 +229,7 @@
     var route = Array.isArray(farm.route) ? farm.route.filter(Boolean) : [];
     parsed.routeIndex = route.length ? Math.min(routeIdx, route.length) : 0;
     parsed.routeTotal = route.length;
-    parsed.routeMode = farm.routeMode || "loop";
+    parsed.routeMode = farm.routeMode || "stay";
     parsed.runtimeMs = Math.max(0, Date.now() - startedAt);
     if (dungeonOn()) {
       var DD = dgScript();
@@ -1604,10 +1604,17 @@
   }
 
 
+  function routeStays() {
+    var route = Array.isArray(farm.route) ? farm.route.filter(Boolean) : [];
+    return farm.routeMode === "stay" || (!route.length && farm.routeMode !== "firstExit");
+  }
+
   function handleRoom(st) {
     if (dungeonOn()) return handleDungeon(st);
-    /* 关闭战斗：不理会怪物与掉落，直接把房间走完 */
-    if (farm.fight === false) return goNextRoom(st);
+    if (farm.fight === false) {
+      if (routeStays()) return inspectRoom();
+      return goNextRoom(st);
+    }
 
 
     if (st.drops.length) {
@@ -1641,8 +1648,17 @@
       }
     }
 
+    if (routeStays()) return inspectRoom();
     return goNextRoom(st);
   }
+  var lastIdleViewAt = 0;
+  function inspectRoom() {
+    if (Date.now() - lastIdleViewAt < 5000) return Promise.resolve(false);
+    if (!hasLabel("查看") && !hasLabel("察看")) return Promise.resolve(false);
+    lastIdleViewAt = Date.now();
+    return clickFirst(["查看", "察看"]);
+  }
+
 
   var EXIT_WORDS = ["北", "东北", "东", "东南", "南", "西南", "西", "西北", "上", "下", "出", "回"];
 
@@ -1656,6 +1672,7 @@
   function goNextRoom(st) {
     var exits = st.exits || [];
     var route = Array.isArray(farm.route) ? farm.route.filter(Boolean) : [];
+    if (farm.routeMode === "stay" || (!route.length && farm.routeMode !== "firstExit")) return Promise.resolve(false);
     var once = farm.routeMode === "once" || farm.routeMode === "normal"; /* 普通模式：走完停在原地 */
     var label = null;
     var nextIdx = routeIdx;

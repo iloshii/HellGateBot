@@ -271,6 +271,8 @@ test("新账号默认配置所有勾选项都关闭，且不改变默认方案",
   }
   assert.equal(farm.potions.hp.enabled, false);
   assert.equal(farm.potions.mp.enabled, false);
+  assert.deepEqual(farm.route, []);
+  assert.equal(farm.routeMode, "stay");
   assert.ok(cfg.body.effective.rules.length > 0);
   assert.ok(cfg.body.effective.rules.every((r) => r.enabled === false));
   const fullDefault = await api(hub, "/api/profiles/default");

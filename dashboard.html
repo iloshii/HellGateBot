@@ -1091,6 +1091,56 @@
     0% { transform: translateX(-110%); }
     100% { transform: translateX(340%); }
   }
+  #dlg-loading {
+    position: fixed;
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: max-content;
+    min-width: 0;
+    max-width: calc(100vw - 32px);
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+    box-shadow: none;
+  }
+  #dlg-loading::backdrop {
+    background: rgba(3, 7, 18, .58);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  .loading-dialog-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 190px;
+    padding: 18px 22px;
+    border: 1px solid var(--border-2);
+    border-radius: 16px;
+    background: var(--panel-strong);
+    color: var(--text);
+    box-shadow: 0 20px 56px rgba(0, 0, 0, .48);
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .loading-dialog-spinner {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    border: 3px solid rgba(255, 255, 255, .17);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: dySpin .78s linear infinite;
+  }
+  @media (max-width: 860px) {
+    .loading-dialog-card { min-height: 64px; padding: 18px 22px; font-size: 15px; }
+    .loading-dialog-spinner { width: 27px; height: 27px; }
+  }
   @keyframes dySpin { to { transform: rotate(360deg); } }
   .spinner {
     width: 16px;
@@ -1156,6 +1206,12 @@
 </head>
 <body data-mview="mid">
 <div id="global-progress" aria-hidden="true"><i></i></div>
+<dialog id="dlg-loading" aria-labelledby="loading-overlay-text">
+  <div class="loading-dialog-card" role="status" aria-live="polite">
+    <span class="loading-dialog-spinner" aria-hidden="true"></span>
+    <span id="loading-overlay-text">正在处理…</span>
+  </div>
+</dialog>
 <div id="app">
   <header class="topbar">
     <div class="brand">
@@ -1507,6 +1563,40 @@
       function (v) { setBtnLoading(btn, false); return v; },
       function (e) { setBtnLoading(btn, false); throw e; }
     );
+  }
+  var operationLoadingCount = 0;
+  function updateOperationLoading(text) {
+    var label = $("#loading-overlay-text");
+    if (label && text) label.textContent = text;
+  }
+  function beginOperationLoading(text) {
+    operationLoadingCount++;
+    updateOperationLoading(text || "正在处理…");
+    var dlg = $("#dlg-loading");
+    if (!dlg) return;
+    if (!dlg._dyPreventCancel) {
+      dlg.addEventListener("cancel", function (e) { e.preventDefault(); });
+      dlg._dyPreventCancel = true;
+    }
+    if (dlg.open) return;
+    try {
+      if (typeof dlg.showModal === "function") dlg.showModal();
+      else dlg.setAttribute("open", "");
+    } catch (e) {
+      dlg.setAttribute("open", "");
+    }
+  }
+  function endOperationLoading() {
+    if (operationLoadingCount > 0) operationLoadingCount--;
+    if (operationLoadingCount > 0) return;
+    var dlg = $("#dlg-loading");
+    if (!dlg) return;
+    try {
+      if (dlg.open && typeof dlg.close === "function") dlg.close();
+      else dlg.removeAttribute("open");
+    } catch (e) {
+      dlg.removeAttribute("open");
+    }
   }
   var tabLoadSeq = 0;
   var logsLoaded = false;
@@ -2061,8 +2151,8 @@
         routeItems.push(dstep ? (dstep.room || dstep.note || ("第 " + (sIdx + 1) + " 步")) : "完成");
       }
     } else {
-      routeItems = [st.room || "当前房间"].concat(route);
-      while (routeItems.length < 4) routeItems.push(routeItems.length === 1 ? "下一站" : "循环");
+      routeItems = [st.room || "当前房间"].concat(route.length ? route : ["不移动"]);
+      if (route.length) while (routeItems.length < 4) routeItems.push(routeItems.length === 1 ? "下一站" : "循环");
     }
     var statusText = a.status === "running" ? (st.run === false ? "已暂停" : "运行中") : (a.status || "已停止");
     var routeIndex = Number(st.routeIndex) || 0;
@@ -2098,7 +2188,7 @@
         '<div class="status-kpi"><div class="status-kpi-label"><span>本次拾取</span><span>◇</span></div><div class="status-kpi-value">' + esc(pickupTotal) + '</div><div class="status-kpi-meta good">' + esc(pickupNames.length) + ' 种物品</div></div>' +
         '<div class="status-kpi"><div class="status-kpi-label"><span>运行时长</span><span>◷</span></div><div class="status-kpi-value">' + esc(runtimeText) + '</div><div class="status-kpi-meta">' + esc(statusText) + ' · 方案 ' + esc(a.profileId || "default") + '</div></div>' +
       '</div>' +
-      '<div class="card status-route status-wide"><div class="status-route-head"><div><b>' + (dgActive ? "副本路线" : "挂机路线") + '</b><span style="display:block;margin-top:5px">' + esc(dgActive ? dgDef.name + " · 第 " + dgTimes + " 次" : (farmCfg.routeMode === "once" || farmCfg.routeMode === "normal" ? "普通模式" : "循环模式") + " · " + (farmCfg.attackMode === "single" ? "单体攻击" : "群攻优先")) + '</span></div><span>' + esc(dgActive ? (dgStepTotal ? "第 " + Math.min(Math.max(dgStep + 1, 1), dgStepTotal) + " / " + dgStepTotal + " 步" : "副本模式") : (routeTotal ? "路线 " + Math.min(routeIndex + 1, routeTotal) + " / " + routeTotal : a.status)) + '</span></div><div class="route-track">' + routeHtml + '</div><div class="route-footer"><span>当前 <strong>' + esc(st.room || "—") + '</strong></span><span>下一步 <strong>' + esc(dgActive ? (routeItems[1] || "自动判断") : (route[routeIndex % (route.length || 1)] || "自动判断")) + '</strong></span></div></div>' +
+      '<div class="card status-route status-wide"><div class="status-route-head"><div><b>' + (dgActive ? "副本路线" : "挂机路线") + '</b><span style="display:block;margin-top:5px">' + esc(dgActive ? dgDef.name + " · 第 " + dgTimes + " 次" : (farmCfg.routeMode === "stay" || !route.length ? "不移动" : (farmCfg.routeMode === "once" || farmCfg.routeMode === "normal" ? "普通模式" : "循环模式")) + " · " + (farmCfg.attackMode === "single" ? "单体攻击" : "群攻优先")) + '</span></div><span>' + esc(dgActive ? (dgStepTotal ? "第 " + Math.min(Math.max(dgStep + 1, 1), dgStepTotal) + " / " + dgStepTotal + " 步" : "副本模式") : (routeTotal ? "路线 " + Math.min(routeIndex + 1, routeTotal) + " / " + routeTotal : a.status)) + '</span></div><div class="route-track">' + routeHtml + '</div><div class="route-footer"><span>当前 <strong>' + esc(st.room || "—") + '</strong></span><span>下一步 <strong>' + esc(dgActive ? (routeItems[1] || "自动判断") : (route.length ? (route[routeIndex % route.length] || "自动判断") : "停留")) + '</strong></span></div></div>' +
       '<div class="card status-drops status-wide"><div class="status-card-head"><b>拾取物品</b><span>累计 ' + esc(pickupTotal) + ' 件 · ' + esc(pickupNames.length) + ' 种</span></div><div class="status-drops-list">' + dropHtml + '</div></div>' +
       '<div class="status-two"><div class="card status-battle"><div class="status-card-head"><b>战斗状态</b><span>' + esc(b.enemyName || "未进入战斗") + '</span></div><div class="status-meter"><div class="status-meter-top"><span>生命</span><strong>' + esc(hpText) + '</strong></div><div class="bar"><div style="width:' + (hp || 0) + '%"></div></div></div><div class="status-meter mp"><div class="status-meter-top"><span>魔力</span><strong>' + esc(mpText) + '</strong></div><div class="bar"><div style="width:' + (mp || 0) + '%"></div></div></div><div class="status-mini-grid"><div class="status-mini"><span>当前目标</span><strong>' + esc(b.enemyName || "—") + '</strong></div><div class="status-mini"><span>弹层</span><strong>' + esc(st.modal || "—") + '</strong></div></div></div>' +
       '<div class="card status-activity"><div class="status-card-head"><b>最近活动</b><span>实时日志</span></div>' + activityHtml + '</div></div>';
@@ -2268,7 +2358,7 @@
         "<label class='c'><input type='checkbox' id='f-fight'" + (f.fight !== false ? " checked" : "") + "> 开启战斗（刷完本房间的怪、捡完物品再换房间；关闭则只走房间）</label>" +
         '<div class="grid2">' +
         '<label class="f"><span>攻击方式</span><select id="f-mode"><option value="group"' + (f.attackMode === "group" ? " selected" : "") + '>群攻优先</option><option value="single"' + (f.attackMode !== "group" ? " selected" : "") + ">单体</option></select></label>" +
-        '<label class="f"><span>路线模式</span><select id="f-rmode"><option value="loop"' + (f.routeMode === "loop" || f.routeMode === "sequence" || (!f.routeMode) ? " selected" : "") + '>循环模式（走完从头再来）</option><option value="once"' + (f.routeMode === "once" || f.routeMode === "normal" ? " selected" : "") + '>普通模式（走完停在最后一个房间）</option></select></label>' +
+        '<label class="f"><span>路线模式</span><select id="f-rmode"><option value="stay"' + (f.routeMode === "stay" || !f.routeMode || (!route.length && f.routeMode !== "firstExit") ? " selected" : "") + '>不移动（默认）</option><option value="loop"' + (route.length && (f.routeMode === "loop" || f.routeMode === "sequence") ? " selected" : "") + '>循环模式（走完从头再来）</option><option value="once"' + (route.length && (f.routeMode === "once" || f.routeMode === "normal") ? " selected" : "") + '>普通模式（走完停在最后一个房间）</option></select></label>' +
         "</div>" +
 
         "<label class='c'><input type='checkbox' id='f-elite'" + (f.skipElite !== false ? " checked" : "") + "> 跳过 [精] 精英</label>" +
@@ -2833,6 +2923,9 @@
     function run(p) {
       var trigger = btn && btn.tagName === "BUTTON" ? btn : null;
       var busyId = accEl && accEl.classList.contains("acc") ? id : null;
+      var showLoading = act === "start" || act === "start-all" || act === "resume" ||
+        (act === "toggle-current" && a && a.state && a.state.run === false);
+      if (showLoading) beginOperationLoading("正在启动挂机…");
       if (busyId) {
         BUSY_ACCT[busyId] = act;
         renderAccounts();
@@ -2844,6 +2937,7 @@
         .then(function () {
           if (busyId) delete BUSY_ACCT[busyId];
           setBtnLoading(trigger, false);
+          if (showLoading) endOperationLoading();
           if (busyId) renderAccounts();
         });
     }
@@ -3157,6 +3251,7 @@
     var submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn && submitBtn.classList.contains("is-loading")) return;
     setBtnLoading(submitBtn, true);
+    beginOperationLoading("正在添加账号…");
     var f = new FormData(form);
     var serverSel = $("#add-server");
     var serverSer = serverSel ? String(serverSel.value || "").trim() : "";
@@ -3173,12 +3268,15 @@
         $("#dlg-add").close();
         SEL = acc.id;
         localStorage.setItem("dybot.selected", acc.id);
-        if (f.get("autoStart") === "on") return acctAction(acc.id, "start");
+        if (f.get("autoStart") === "on") {
+          updateOperationLoading("正在启动挂机…");
+          return acctAction(acc.id, "start");
+        }
         return null;
       })
       .then(function () { toast("账号已添加"); return refresh(); })
       .catch(function (err) { toast(err.message === "duplicate uid" ? "duplicate uid：该 uid 已存在" : err.message, true); })
-      .then(function () { setBtnLoading(submitBtn, false); });
+      .then(function () { setBtnLoading(submitBtn, false); endOperationLoading(); });
   });
   $("#dlg-profile").addEventListener("close", function () { PROFILE_DLG = null; });
   $("#profileform").addEventListener("submit", function (e) {

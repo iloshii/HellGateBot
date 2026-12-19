@@ -18,11 +18,8 @@
         "pct": 20
       }
     },
-    "route": [
-      "西",
-      "东"
-    ],
-    "routeMode": "loop",
+    "route": [],
+    "routeMode": "stay",
     "dismiss": [
       "下次再说",
       "返回游戏",
