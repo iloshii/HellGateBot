@@ -454,8 +454,9 @@ public class MainActivity extends Activity {
         final WebView v = newWebView();
         GameBridge bridge = new GameBridge(acct, v);
         v.addJavascriptInterface(bridge, "DyBotHostInput");
-        v.setWebViewClient(new GameClient(bridge));
-        games.put(acct, v);
+        GameClient client = new GameClient(bridge);
+        bridge.client = client;
+        v.setWebViewClient(client);
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
         v.setVisibility(View.GONE);
         syncBackgroundService();
@@ -473,16 +474,53 @@ public class MainActivity extends Activity {
     }
 
     class GameClient extends WebViewClient {
+        static final int LOAD_TIMEOUT_MS = 5000;
+        static final int MAX_REFRESHES = 3;
         final GameBridge bridge;
+        final Handler loadHandler = new Handler(Looper.getMainLooper());
         boolean failed;
+        boolean pageReady;
+        int refreshes;
+        Runnable loadTimeout;
 
         GameClient(GameBridge bridge) { this.bridge = bridge; }
+
+        void armLoadTimeout() {
+            if (loadTimeout != null) loadHandler.removeCallbacks(loadTimeout);
+            loadTimeout = new Runnable() {
+                @Override public void run() {
+                    if (!bridge.isCurrent() || pageReady) return;
+                    if (refreshes >= MAX_REFRESHES) {
+                        hubStatus(bridge.acct, "error");
+                        hubLog(bridge.acct, "error", "游戏页面连续 3 次刷新后仍未就绪，请检查网络");
+                        return;
+                    }
+                    refreshes++;
+                    hubStatus(bridge.acct, "starting");
+                    hubLog(bridge.acct, "warn", "游戏页面 5 秒未就绪，自动刷新（第 " + refreshes + "/" + MAX_REFRESHES + " 次）");
+                    bridge.owner.reload();
+                }
+            };
+            loadHandler.postDelayed(loadTimeout, LOAD_TIMEOUT_MS);
+        }
+
+        void onBotReady(String page) {
+            if (!bridge.isCurrent() || bridge.page == null || !bridge.page.equals(page)) return;
+            pageReady = true;
+            refreshes = 0;
+            if (loadTimeout != null) loadHandler.removeCallbacks(loadTimeout);
+            loadTimeout = null;
+            hubStatus(bridge.acct, "running");
+            hubLog(bridge.acct, "info", "游戏页面就绪");
+        }
 
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             if (!bridge.isCurrent()) return;
             failed = false;
+            pageReady = false;
             bridge.clearPage();
+            armLoadTimeout();
         }
 
         @Override
@@ -501,7 +539,6 @@ public class MainActivity extends Activity {
                     + ",label:" + JSONObject.quote(labels.get(acct))
                     + ",page:" + JSONObject.quote(bridge.page) + "};";
             view.evaluateJavascript(guard + meta + "\n" + bridgeJs + "\n" + parseJs + "\n" + dungeonJs + "\n" + coreJs + "\n}", null);
-            hubStatus(acct, "running");
         }
 
         @Override
@@ -509,7 +546,8 @@ public class MainActivity extends Activity {
             if (bridge.isCurrent() && req != null && req.isForMainFrame()) {
                 failed = true;
                 bridge.clearPage();
-                hubStatus(bridge.acct, "error");
+                hubStatus(bridge.acct, "starting");
+                hubLog(bridge.acct, "warn", "游戏页面加载失败，将自动重试: " + err.getDescription());
             }
         }
     }
@@ -518,6 +556,7 @@ public class MainActivity extends Activity {
         final String acct;
         final WebView owner;
         String page;
+        GameClient client;
 
         GameBridge(String acct, WebView owner) {
             this.acct = acct;
@@ -530,6 +569,16 @@ public class MainActivity extends Activity {
         void clearPage() {
             page = null;
             clearRequests(owner);
+        }
+
+        @JavascriptInterface
+        public void gameReady(String sourceAcct, String sourcePage) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (!isCurrent() || !acct.equals(sourceAcct) || client == null) return;
+                    client.onBotReady(sourcePage);
+                }
+            });
         }
 
         /** 机器人页调用的 RPC：转给仪表盘里的 hub 处理，结果回到 __dybotReply */
@@ -564,6 +613,15 @@ public class MainActivity extends Activity {
     void hubStatus(String acct, String status) {
         final String js = "window.__hubStatus&&window.__hubStatus("
                 + JSONObject.quote(acct) + "," + JSONObject.quote(status) + ")";
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (dash != null) dash.evaluateJavascript(js, null);
+            }
+        });
+    }
+    void hubLog(String acct, String level, String message) {
+        final String js = "window.__hubLog&&window.__hubLog(" + JSONObject.quote(acct) + ","
+                + JSONObject.quote(level) + "," + JSONObject.quote(message) + ")";
         runOnUiThread(new Runnable() {
             public void run() {
                 if (dash != null) dash.evaluateJavascript(js, null);

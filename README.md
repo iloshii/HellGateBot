@@ -173,6 +173,7 @@ android/
 - 每个运行中的账号一个 WebView，直接打开 `http://dy.dygame.net/h5/index.html?_uid=..&_pwd=..&_ser=..`；`onPageFinished` 后注入 `bridge.js` + `bot/parse.js` + `bot/core.js`（页面刷新会自动重注入）。
 - 机器人调 `/api/*` → `bridge.js` → `DyBotHostInput.rpc` → 原生转发到仪表盘 WebView 的 `__hubRpc` → `assets/hub.js` 处理 → 原路返回。
 - 仪表盘的启动/停止/显示/隐藏/重开 → `DyBotNative.*` → 宿主创建/销毁/切换 WebView。
+- 游戏页在机器人识别到 Egret 舞台并完成配置前保持「启动中」；每 5 秒检查一次，未就绪时自动刷新，最多重试 3 次，成功就绪后停止监控。
 
 **后台运行与悬浮框**
 

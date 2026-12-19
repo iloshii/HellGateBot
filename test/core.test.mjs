@@ -101,7 +101,7 @@ async function setup({ farm = {}, rules = [], run = true, mobile = false, touchA
     await pending;
   }
   return {
-    clicks, dispatched, onClick, control, messages, scene, schedule, tick,
+    clicks, dispatched, onClick, control, messages, scene, schedule, tick, stage,
     state: () => context.__dybot.state(),
     poll: intervals[0], flush: intervals[1],
     toggle: async () => { events.get("#dybot-toggleclick")(); await setImmediate(); },
@@ -124,6 +124,26 @@ test("安卓无 TouchEvent 构造器时回退到 Event 派发触摸", async () =
   await h.tick();
   assert.deepEqual(h.clicks, ["下一步"]);
   assert.deepEqual(h.dispatched, ["touchstart", "touchend"]);
+});
+
+test("视口修正已在屏幕内时不再把游戏滚动容器推到底部", async () => {
+  const h = await setup({ rules: [{ when: { has: ["准备"] }, then: [{ click: "下一步" }] }] });
+  const viewport = { scrollV: 0 };
+  const scroller = { scrollRect: { x: 0, y: 395 }, viewport };
+  const target = {
+    text: "下一步", touchEnabled: true, width: 20, height: 10, parent: scroller,
+    localToGlobal: () => ({ x: 100, y: 600 })
+  };
+  h.stage.$children = [
+    { text: "准备", touchEnabled: false, localToGlobal: () => ({ x: 100, y: 80 }) },
+    {}, {}, {}, {}, target
+  ];
+  h.stage.$hitTest = (_x, y) => y >= 205 && y <= 215 ? target : null;
+
+  await h.tick();
+
+  assert.deepEqual(h.clicks, ["下一步"]);
+  assert.equal(viewport.scrollV, 0);
 });
 
 test("暂停期间的动作链被取消，显式继续可清除自动暂停", async () => {

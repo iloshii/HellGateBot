@@ -10,6 +10,8 @@ app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 
 const lifecycles = new Map();
 const REBUILD_COOLDOWN = 60000;
+const PAGE_READY_TIMEOUT = 5000;
+const PAGE_READY_RETRIES = 3;
 let hub = null;
 let dashboardWin = null;
 let quitting = false;
@@ -86,6 +88,8 @@ function cancelRecovery(state) {
 function closeSession(id, state) {
   const sess = state.session;
   if (!sess) return state.closing;
+  clearTimeout(sess.loadWatchdog);
+  sess.loadWatchdog = null;
   state.session = null;
   if (hub.accountById(id)) hub.setVisible(id, false);
   if (sess.mirror) {
@@ -115,7 +119,7 @@ async function startAccount(id) {
   cancelRecovery(state);
 
   // 等待镜像前先占位，防止并发启动创建两个窗口。
-  const sess = { win: null, mirror: null, headless: account.headless };
+  const sess = { win: null, mirror: null, headless: account.headless, loadWatchdog: null, readyPoll: null };
   state.session = sess;
   const isCurrent = () => state.session === sess && !quitting;
   const fail = (message) => {
@@ -146,14 +150,65 @@ async function startAccount(id) {
     win.on("page-title-updated", (e) => e.preventDefault());
     hub.setVisible(id, !account.headless);
 
-    win.webContents.on("did-fail-load", (_e, code, desc, _url, isMainFrame) => {
-      if (isMainFrame && code !== -3) void fail("页面加载失败 " + code + " " + desc);
-    });
-    win.webContents.on("did-finish-load", () => {
+    let refreshes = 0;
+    const cancelPageWatch = () => {
+      clearTimeout(sess.loadWatchdog);
+      clearTimeout(sess.readyPoll);
+      sess.loadWatchdog = null;
+      sess.readyPoll = null;
+    };
+    const markReady = () => {
       if (!isCurrent()) return;
+      cancelPageWatch();
+      refreshes = 0;
       hub.setStatus(id, "running");
-      hub.log(id, "info", "游戏窗口就绪 " + mirror.url);
+      hub.log(id, "info", "游戏页面就绪 " + mirror.url);
+    };
+    const retryPage = () => {
+      if (!isCurrent()) return;
+      if (refreshes >= PAGE_READY_RETRIES) {
+        cancelPageWatch();
+        hub.setStatus(id, "error");
+        hub.log(id, "error", "游戏页面连续 3 次刷新后仍未就绪，请检查网络");
+        return;
+      }
+      refreshes++;
+      hub.setStatus(id, "starting");
+      hub.log(id, "warn", "游戏页面 5 秒未就绪，自动刷新（第 " + refreshes + "/" + PAGE_READY_RETRIES + " 次）");
+      win.webContents.reload();
+      armPageWatch();
+    };
+    const inspectReady = (onTimeout) => {
+      if (!isCurrent() || win.isDestroyed()) return;
+      Promise.resolve(win.webContents.executeJavaScript("window.__DYBOT_READY__ === true"))
+        .then((ready) => {
+          if (!isCurrent()) return;
+          if (ready) markReady();
+          else if (onTimeout) retryPage();
+        })
+        .catch(() => { if (onTimeout) retryPage(); });
+    };
+    const armPageWatch = () => {
+      cancelPageWatch();
+      sess.loadWatchdog = setTimeout(() => {
+        sess.loadWatchdog = null;
+        inspectReady(true);
+      }, PAGE_READY_TIMEOUT);
+    };
+
+    win.webContents.on("did-start-loading", armPageWatch);
+    win.webContents.on("did-fail-load", (_e, code, desc, _url, isMainFrame) => {
+      if (!isCurrent() || !isMainFrame || code === -3) return;
+      hub.setStatus(id, "starting");
+      hub.log(id, "warn", "游戏页面加载失败，将自动重试: " + code + " " + desc);
+      if (sess.loadWatchdog == null) armPageWatch();
     });
+    const pollPageReady = () => {
+      if (!isCurrent() || sess.loadWatchdog == null) return;
+      inspectReady(false);
+      sess.readyPoll = setTimeout(pollPageReady, 250);
+    };
+    win.webContents.on("did-finish-load", pollPageReady);
     win.webContents.on("render-process-gone", (_e, details) => {
       if (!isCurrent()) return;
       void fail("渲染进程崩溃: " + details?.reason);
@@ -186,7 +241,10 @@ async function startAccount(id) {
     if (account.pwd) qs.push("_pwd=" + encodeURIComponent(account.pwd));
     if (account.ser) qs.push("_ser=" + encodeURIComponent(account.ser));
     const q = qs.length ? "?" + qs.join("&") : "";
-    await win.loadURL(mirror.url + q).catch((e) => fail("加载镜像失败: " + (e.code || e.name)));
+    armPageWatch();
+    await win.loadURL(mirror.url + q).catch((e) => {
+      if (isCurrent()) hub.log(id, "warn", "加载游戏页面失败，将自动重试: " + (e.code || e.name));
+    });
   } catch (e) {
     await fail("启动游戏失败: " + e.message);
   }

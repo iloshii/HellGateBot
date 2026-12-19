@@ -423,3 +423,13 @@ test("安卓存储：损坏存档保留原文，写失败的拾取记录可以�
   assert.equal((await rpc("acc1", "POST", "/api/state", sample)).ok, true);
   assert.equal((await w.__hubApi("/api/accounts"))[0].state.pickupCounts["道具"], 1);
 });
+
+test("安卓游戏页自动刷新记录写入日志页", async () => {
+  const w = makeHub({});
+  await w.__hubReady;
+  w.__hubLog("acc1", "warn", "游戏页面 5 秒未就绪，自动刷新（第 1/3 次）");
+  const result = await w.__hubApi("/api/log?acct=acc1");
+  assert.deepEqual(result.entries.map((entry) => [entry.level, entry.msg]), [
+    ["warn", "游戏页面 5 秒未就绪，自动刷新（第 1/3 次）"]
+  ]);
+});

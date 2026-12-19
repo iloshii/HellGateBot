@@ -650,6 +650,10 @@
     states[acct].status = status;
     if (status === "running") states[acct].lastSeen = Date.now();
   };
+  window.__hubLog = function (acct, level, msg) {
+    if (!acct) return;
+    pushLog(acct, level, msg);
+  };
 
   /* 后台悬浮框 / 前台服务通知使用的状态快照（每 1 秒由原生层读取） */
   function overlayStatusText(status, paused) {

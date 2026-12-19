@@ -568,8 +568,10 @@
 
     function tryScroll(budget) {
       var pts = pointsFor(t);
+      var localVisible = pts.local.y >= 40 && pts.local.y <= sh - 40;
+      var renderVisible = pts.render.y >= 40 && pts.render.y <= sh - 40;
+      if (localVisible || renderVisible) return true;
       var gy = mode === "render" ? pts.render.y : pts.local.y;
-      if (gy >= 40 && gy <= sh - 40) return true;
       if (budget <= 0) return false;
       var sp = findScroller(t.obj);
       if (!sp) return false;
@@ -585,7 +587,7 @@
       } catch (e) {}
       return tryScroll(budget - 1);
     }
-    tryScroll(3);
+    if (!opts.noScroll) tryScroll(3);
 
     var before = signature();
     var pts2 = pointsFor(t);
@@ -1122,7 +1124,7 @@
     if (Date.now() - lastCheckAt < gap) return Promise.resolve(false);
     if (!hasLabel("察看")) return Promise.resolve(false);
     lastCheckAt = Date.now();
-    return clickLabel("察看");
+    return clickLabel("察看", { noScroll: true });
   }
 
   function handleTarget() {
@@ -1680,7 +1682,7 @@
     }
     lastViewMissingLogAt = 0;
     lastIdleViewAt = now;
-    return clickLabel(view.text, { silentLog: true }).then(function (sent) {
+    return clickLabel(view.text, { silentLog: true, noScroll: true }).then(function (sent) {
       if (sent) log("info", "不移动模式点击「" + view.text + "」刷新房间状态");
       return sent;
     });
@@ -2047,6 +2049,7 @@
 
   /* ---------------- 启动 ---------------- */
   function boot() {
+    window.__DYBOT_READY__ = false;
     loadPicked();
     var waited = 0;
     (function waitEgret() {
@@ -2063,6 +2066,12 @@
       }
       ensureOverlay();
       loadConfig().then(function () {
+        window.__DYBOT_READY__ = true;
+        try {
+          if (window.DyBotHostInput && typeof window.DyBotHostInput.gameReady === "function") {
+            window.DyBotHostInput.gameReady(ACCT, window.__DYBOT.page);
+          }
+        } catch (e) {}
         pollControl();
         log("info", "机器人已启动 " + ACCT + " @ " + location.origin);
         setInterval(pollControl, 1000);

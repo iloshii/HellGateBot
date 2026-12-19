@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 const source = readFileSync(new URL("../main.js", import.meta.url), "utf8");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-async function makeDesktop({ openMirror = async (mirror) => mirror, setupWindow, loadPage } = {}) {
+async function makeDesktop({ openMirror = async (mirror) => mirror, setupWindow, loadPage, ready = true } = {}) {
   const id = "test-account";
   const account = { id, label: "测试账号", enabled: false, headless: true };
   const accounts = new Map([[id, account]]);
@@ -16,6 +16,7 @@ async function makeDesktop({ openMirror = async (mirror) => mirror, setupWindow,
   const mirrors = [];
   const timers = new Map();
   const hub = { status: "stopped", visible: false, closed: false, url: "http://hub.test" };
+  let pageReady = ready;
   let now = 0;
   let timerSequence = 0;
   let options;
@@ -26,6 +27,12 @@ async function makeDesktop({ openMirror = async (mirror) => mirror, setupWindow,
       this.webContents = new EventEmitter();
       this.title = config.title;
       this.visible = config.show;
+      this.reloads = 0;
+      this.webContents.executeJavaScript = async () => pageReady;
+      this.webContents.reload = () => {
+        this.reloads++;
+        this.webContents.emit("did-start-loading");
+      };
       this.destroyed = false;
       this.game = !!config.webPreferences.partition;
       if (this.game) windows.push(this);
@@ -93,6 +100,7 @@ async function makeDesktop({ openMirror = async (mirror) => mirror, setupWindow,
     account, accounts, hub, id, mirrors, timers, windows,
     control: options.controller,
     reconcile: options.onAccountsChanged,
+    setPageReady(value) { pageReady = value; },
     async advance(ms) {
       now += ms;
       for (const [timer, { fn, due }] of timers) {
@@ -108,6 +116,23 @@ async function makeDesktop({ openMirror = async (mirror) => mirror, setupWindow,
     }
   };
 }
+
+test("桌面游戏页五秒未就绪会刷新，就绪后停止刷新", async () => {
+  const app = await makeDesktop({ ready: false });
+  app.account.enabled = true;
+  await app.control.start(app.id);
+  assert.equal(app.hub.status, "starting");
+
+  await app.advance(5000);
+  assert.equal(app.windows[0].reloads, 1);
+  assert.equal(app.hub.status, "starting");
+
+  app.setPageReady(true);
+  app.windows[0].webContents.emit("did-finish-load");
+  await flush();
+  assert.equal(app.hub.status, "running");
+  assert.equal(app.timers.size, 0);
+});
 
 function crash(win) {
   win.webContents.emit("render-process-gone", {}, { reason: "crashed" });
@@ -189,14 +214,25 @@ test("桌面启动等待镜像期间去重，停止可以取消排队的重开",
   assert.equal(app.hub.status, "stopped");
 });
 
-for (const phase of ["setupWindow", "loadPage"]) {
-  test(`桌面 ${phase} 失败会释放窗口和镜像`, async () => {
-    const app = await makeDesktop({ [phase]: () => { throw new Error("fixture failure"); } });
-    app.account.enabled = true;
-    await app.control.start(app.id);
-    assert.equal(app.windows[0].isDestroyed(), true);
-    assert.equal(app.mirrors[0].closed, true);
-    assert.equal(app.hub.visible, false);
-    assert.equal(app.hub.status, "error");
-  });
-}
+test("桌面窗口初始化失败释放窗口和镜像", async () => {
+  const app = await makeDesktop({ setupWindow: () => { throw new Error("fixture failure"); } });
+  app.account.enabled = true;
+  await app.control.start(app.id);
+  assert.equal(app.windows[0].isDestroyed(), true);
+  assert.equal(app.mirrors[0].closed, true);
+  assert.equal(app.hub.visible, false);
+  assert.equal(app.hub.status, "error");
+});
+
+test("桌面页面加载失败保留窗口并在五秒后自动刷新", async () => {
+  const app = await makeDesktop({ loadPage: () => { throw new Error("fixture failure"); }, ready: false });
+  app.account.enabled = true;
+  await app.control.start(app.id);
+  assert.equal(app.windows[0].isDestroyed(), false);
+  assert.equal(app.hub.status, "starting");
+
+  await app.advance(5000);
+
+  assert.equal(app.windows[0].reloads, 1);
+  assert.equal(app.windows[0].isDestroyed(), false);
+});
