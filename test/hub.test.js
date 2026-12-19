@@ -218,6 +218,67 @@ test("desktop startup preserves malformed stores and surfaces I/O failures", asy
   assert.equal((await api(hub, "/api/profiles")).body[0].id, "default");
 });
 
+test("账号区服不限于 serverCfg：支持手动 ser、表外代号与通行证页面区服", async (t) => {
+  const { dataDir } = fixture(t);
+  fs.writeFileSync(path.join(dataDir, "serverCfg.json"), JSON.stringify({
+    ser2: { name: "永恒区" },
+    ser21: { name: "天秤区" }
+  }));
+  const hub = await startHub({ dataDir });
+  t.after(() => hub.close());
+
+  const added = await api(hub, "/api/accounts", { method: "POST", body: { ser: "SER99" } });
+  assert.equal(added.status, 200);
+  assert.equal(added.body.ser, "ser99");
+  const badName = await api(hub, "/api/accounts", { method: "POST", body: { serverName: "不存在区" } });
+  assert.equal(badName.status, 400);
+  const edited = await api(hub, "/api/accounts", { method: "POST", body: { id: added.body.id, serverName: "ser98" } });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.ser, "ser98");
+
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("cardh.php")) {
+      return { ok: true, text: async () => '<a href="/h5/index.html?_uid=U7&_pwd=P7&_ser=ser30">地狱之门【新服】</a>' };
+    }
+    return { ok: false };
+  };
+  t.after(() => { globalThis.fetch = prevFetch; });
+
+  const passportUrl = "http://dy.dygame.net/cardh.php?name=u&pwd=p";
+  const passportServers = await api(hub, "/api/passport-servers", { method: "POST", body: { url: passportUrl } });
+  assert.deepEqual(passportServers.body, [{ name: "新服" }]);
+  const passport = await api(hub, "/api/accounts", { method: "POST", body: { url: passportUrl, serverName: "新服" } });
+  assert.equal(passport.status, 200);
+  assert.equal(passport.body.ser, "ser30");
+  const moved = await api(hub, "/api/accounts", { method: "POST", body: { id: passport.body.id, serverName: "新服" } });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.body.ser, "ser30");
+});
+
+test("新账号默认配置所有勾选项都关闭，且不改变默认方案", async (t) => {
+  const { dataDir, profilesFile } = fixture(t);
+  fs.rmSync(profilesFile, { force: true });
+  fs.writeFileSync(path.join(dataDir, "serverCfg.json"), JSON.stringify({ ser21: { name: "天秤区" } }));
+  const hub = await startHub({ dataDir });
+  t.after(() => hub.close());
+  const created = await api(hub, "/api/accounts", { method: "POST", body: { ser: "ser21" } });
+  assert.equal(created.status, 200);
+  const cfg = await api(hub, "/api/accounts/" + created.body.id + "/config");
+  const farm = cfg.body.effective.farm;
+  for (const k of ["enabled", "fight", "skipElite", "pickup", "pickupBooks", "pickupGems"]) {
+    assert.equal(farm[k], false, k);
+  }
+  assert.equal(farm.potions.hp.enabled, false);
+  assert.equal(farm.potions.mp.enabled, false);
+  assert.ok(cfg.body.effective.rules.length > 0);
+  assert.ok(cfg.body.effective.rules.every((r) => r.enabled === false));
+  const fullDefault = await api(hub, "/api/profiles/default");
+  assert.equal(fullDefault.status, 200);
+  assert.equal(fullDefault.body.farm.enabled, true);
+  assert.ok(fullDefault.body.rules.some((r) => r.enabled === true));
+});
+
 test("desktop mirror isolates accounts and serves only the bot API", async (t) => {
   const { dataDir, accountsFile, alpha, beta } = fixture(t);
   const hub = await startHub({ dataDir });

@@ -1,13 +1,23 @@
 package local.dybot;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -19,8 +29,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -43,6 +56,9 @@ public class MainActivity extends Activity {
     static final String ASSET_ORIGIN = "https://appassets.androidplatform.net";
     static final Charset UTF8 = Charset.forName("UTF-8");
     static final int CHOOSE_FILE = 1;
+    static final int REQ_OVERLAY = 2;
+    static final int REQ_NOTIFY = 3;
+    static final String PREFS = "dybot_prefs";
 
     final Map<String, WebView> games = new HashMap<String, WebView>();
     final Map<String, String> labels = new HashMap<String, String>();
@@ -59,6 +75,36 @@ public class MainActivity extends Activity {
     String coreJs;
     String bridgeJs;
     String dungeonJs;
+
+    OverlayController overlay;
+    Handler uiHandler;
+    JSONObject lastOverlayData;
+    boolean tickerRunning = false;
+    boolean destroyed = false;
+    boolean overlayFlow = false;
+    boolean awaitingOverlayReturn = false;
+    boolean overlayDialogOpen = false;
+    boolean missedOverlayOnBackground = false;
+    boolean fileChooserFlow = false;
+    boolean notificationPermissionAsked = false;
+
+    final Runnable overlayTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed) {
+                tickerRunning = false;
+                return;
+            }
+            fetchOverlayData();
+            boolean keep = (overlay != null && overlay.isShowing()) || BotService.isRunning()
+                || !games.isEmpty() || !starting.isEmpty();
+            if (keep) {
+                if (uiHandler != null) uiHandler.postDelayed(this, 1000);
+            } else {
+                tickerRunning = false;
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -82,6 +128,7 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 fileSelection = callback;
+                fileChooserFlow = true;
                 try {
                     startActivityForResult(params.createIntent(), CHOOSE_FILE);
                 } catch (ActivityNotFoundException e) {
@@ -115,6 +162,10 @@ public class MainActivity extends Activity {
                 serverCfgJson = httpGet("http://dy.dygame.net/h5/resource/config/serverCfg.json");
             }
         }).start();
+
+        uiHandler = new Handler(Looper.getMainLooper());
+        overlay = new OverlayController(this);
+        maybeAskOverlayPermission();
     }
 
     @Override
@@ -122,10 +173,14 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == CHOOSE_FILE) {
             finishFileSelection(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+        } else if (requestCode == REQ_OVERLAY) {
+            /* 权限页返回统一在 onResume 里判断并继续引导 */
+            syncOverlayPermissionToDashboard();
         }
     }
 
     void finishFileSelection(Uri[] files) {
+        fileChooserFlow = false;
         ValueCallback<Uri[]> callback = fileSelection;
         fileSelection = null;
         if (callback != null) callback.onReceiveValue(files);
@@ -159,6 +214,7 @@ public class MainActivity extends Activity {
                     if (acct.equals(front)) front = null;
                     hideAllViews();
                     hubStatus(acct, "stopped");
+                    syncBackgroundService();
                 }
             });
         }
@@ -191,6 +247,10 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String serverCfg() {
+            if (serverCfgJson == null) {
+                String fetched = httpGet("http://dy.dygame.net/h5/resource/config/serverCfg.json");
+                if (fetched != null) serverCfgJson = fetched;
+            }
             return serverCfgJson;
         }
 
@@ -208,6 +268,31 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return null;
             }
+        }
+
+        @JavascriptInterface
+        public String overlayStatus() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("granted", Settings.canDrawOverlays(MainActivity.this));
+                return o.toString();
+            } catch (Exception e) {
+                return "{\"granted\":false}";
+            }
+        }
+
+        @JavascriptInterface
+        public void requestOverlayPermission() {
+            runOnUiThread(new Runnable() {
+                public void run() { MainActivity.this.requestOverlayPermission(); }
+            });
+        }
+
+        @JavascriptInterface
+        public void showOverlayGuide() {
+            runOnUiThread(new Runnable() {
+                public void run() { MainActivity.this.showOverlayGuideDialog(false); }
+            });
         }
 
         @JavascriptInterface
@@ -241,6 +326,7 @@ public class MainActivity extends Activity {
         if (acct.length() == 0) return;
         if (games.containsKey(acct)) {
             hubStatus(acct, "running");
+            syncBackgroundService();
             return;
         }
         if (starting.containsKey(acct)) return;
@@ -250,6 +336,7 @@ public class MainActivity extends Activity {
             final Object request = new Object();
             starting.put(acct, request);
             hubStatus(acct, "starting");
+            syncBackgroundService();
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject merged = cfg;
@@ -268,6 +355,7 @@ public class MainActivity extends Activity {
                             if (starting.get(acct) != request) return;
                             starting.remove(acct);
                             startGameViewNow(mc);
+                            syncBackgroundService();
                         }
                     });
                 }
@@ -356,6 +444,7 @@ public class MainActivity extends Activity {
         if (acct.length() == 0) return;
         if (games.containsKey(acct)) {
             hubStatus(acct, "running");
+            syncBackgroundService();
             return;
         }
         String label = cfg.optString("label", acct);
@@ -369,6 +458,7 @@ public class MainActivity extends Activity {
         games.put(acct, v);
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
         v.setVisibility(View.GONE);
+        syncBackgroundService();
 
         StringBuilder q = new StringBuilder();
         String uid = cfg.optString("uid", "");
@@ -486,6 +576,280 @@ public class MainActivity extends Activity {
         for (WebView v : games.values()) v.setVisibility(View.GONE);
     }
 
+    /* ---------------- 后台运行 / 悬浮框 ---------------- */
+
+    void maybeAskOverlayPermission() {
+        if (Settings.canDrawOverlays(this)) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (prefs.getBoolean("overlay_prompted", false)) return;
+        prefs.edit().putBoolean("overlay_prompted", true).apply();
+        showOverlayGuideDialog(false);
+    }
+
+    void showOverlayGuideDialog(final boolean afterReturn) {
+        if (overlayDialogOpen || Settings.canDrawOverlays(this) || isFinishing()) return;
+        overlayDialogOpen = true;
+        String title = afterReturn ? "还没有开启悬浮窗权限" : "开启后台悬浮窗权限";
+        StringBuilder msg = new StringBuilder();
+        if (afterReturn) {
+            msg.append("检测到悬浮窗权限仍未开启，最小化后将无法显示悬浮框。请按下面步骤开启：\n\n");
+        } else {
+            msg.append("授权「显示在其他应用上层」后，最小化应用时会显示可收起/展开的运行悬浮框，并在后台继续挂机。\n\n");
+        }
+        msg.append("开启步骤：\n")
+            .append("1. 点下方「打开系统设置」\n")
+            .append("2. 在系统设置中找到「显示在其他应用上层」/「悬浮窗」开关\n")
+            .append("3. 找到并打开「地狱之门挂机」的开关，然后返回本应用\n\n")
+            .append("常见机型路径：\n")
+            .append("· 原生 Android / Pixel：设置 → 应用 → 特殊应用权限 → 显示在其他应用上层\n")
+            .append("· 小米 / Redmi：设置 → 应用设置 → 应用管理 → 地狱之门挂机 → 权限管理 → 显示悬浮窗\n")
+            .append("· 华为 / 荣耀：设置 → 应用 → 权限管理 → 悬浮窗\n")
+            .append("· OPPO / 一加 / realme：设置 → 应用 → 特殊应用权限 → 悬浮窗管理\n")
+            .append("· vivo / iQOO：设置 → 应用与权限 → 权限管理 → 悬浮窗\n")
+            .append("如果菜单名称不同，请在设置中搜索「悬浮窗」或「显示在其他应用上层」；设置页没有自动跳到本应用时，手动找到「地狱之门挂机」。");
+        try {
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(msg.toString())
+                .setPositiveButton("打开系统设置", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        openOverlaySettings();
+                    }
+                })
+                .setNeutralButton("打开应用详情", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        openAppDetailsForOverlay();
+                    }
+                })
+                .setNegativeButton("稍后", null)
+                .show();
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override
+                public void onDismiss(DialogInterface dialog) {
+                    overlayDialogOpen = false;
+                }
+            });
+        } catch (Exception e) {
+            overlayDialogOpen = false;
+        }
+    }
+
+    void requestOverlayPermission() {
+        if (Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "悬浮窗权限已开启，最小化后自动显示", Toast.LENGTH_SHORT).show();
+            syncOverlayPermissionToDashboard();
+            return;
+        }
+        /* 先展示步骤说明，再进入系统设置，避免用户不知道要找哪个开关 */
+        showOverlayGuideDialog(false);
+    }
+
+    void openOverlaySettings() {
+        if (Settings.canDrawOverlays(this)) {
+            syncOverlayPermissionToDashboard();
+            Toast.makeText(this, "悬浮窗权限已开启，最小化后自动显示", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        overlayFlow = true;
+        awaitingOverlayReturn = true;
+        Intent intent = new Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:" + getPackageName())
+        );
+        if (launchSettings(intent, REQ_OVERLAY)) return;
+        if (launchSettings(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), REQ_OVERLAY)) return;
+        openAppDetailsForOverlay();
+    }
+
+    void openAppDetailsForOverlay() {
+        if (Settings.canDrawOverlays(this)) {
+            syncOverlayPermissionToDashboard();
+            return;
+        }
+        overlayFlow = true;
+        awaitingOverlayReturn = true;
+        Intent details = new Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:" + getPackageName())
+        );
+        if (launchSettings(details, REQ_OVERLAY)) return;
+        if (launchSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS), REQ_OVERLAY)) return;
+        if (launchSettings(new Intent(Settings.ACTION_SETTINGS), REQ_OVERLAY)) return;
+        overlayFlow = false;
+        awaitingOverlayReturn = false;
+        Toast.makeText(
+            this,
+            "无法打开系统设置，请手动到：设置 → 应用 → 特殊应用权限 → 显示在其他应用上层 → 开启地狱之门挂机",
+            Toast.LENGTH_LONG
+        ).show();
+    }
+
+    boolean launchSettings(Intent intent, int requestCode) {
+        try {
+            startActivityForResult(intent, requestCode);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    void syncOverlayPermissionToDashboard() {
+        final WebView v = dash;
+        if (v == null) return;
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (dash == v) v.evaluateJavascript("window.__dyOverlayStatus&&window.__dyOverlayStatus()", null);
+            }
+        });
+    }
+
+    void startOverlayTicker() {
+        if (destroyed || tickerRunning || uiHandler == null) return;
+        tickerRunning = true;
+        uiHandler.post(overlayTicker);
+    }
+
+    void fetchOverlayData() {
+        if (destroyed || dash == null) return;
+        dash.evaluateJavascript(
+            "(function(){try{return window.__hubOverlayData?window.__hubOverlayData():'';}catch(e){return '';}})()",
+            new ValueCallback<String>() {
+                @Override
+                public void onReceiveValue(String raw) {
+                    if (destroyed) return;
+                    String json = decodeJsString(raw);
+                    if (json == null || json.length() == 0) return;
+                    try {
+                        JSONObject data = new JSONObject(json);
+                        lastOverlayData = data;
+                        if (overlay != null && overlay.isShowing()) overlay.update(data);
+                        if (BotService.isRunning()) BotService.updateNotification(MainActivity.this, notificationText(data));
+                    } catch (Exception ignored) { }
+                }
+            }
+        );
+    }
+
+    static String decodeJsString(String raw) {
+        if (raw == null || raw.equals("null")) return null;
+        try {
+            Object value = new JSONTokener(raw).nextValue();
+            return value instanceof String ? (String) value : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static String notificationText(JSONObject data) {
+        if (data == null) return "正在后台运行挂机脚本";
+        int total = data.optInt("total", 0);
+        if (total <= 0) return "暂无账号";
+        StringBuilder sb = new StringBuilder();
+        sb.append("运行 ").append(data.optInt("running", 0));
+        int paused = data.optInt("paused", 0);
+        if (paused > 0) sb.append(" · 暂停 ").append(paused);
+        int starting = data.optInt("starting", 0);
+        if (starting > 0) sb.append(" · 启动 ").append(starting);
+        int error = data.optInt("error", 0);
+        if (error > 0) sb.append(" · 异常 ").append(error);
+        sb.append(" · 共 ").append(total);
+        JSONArray accounts = data.optJSONArray("accounts");
+        if (accounts != null) {
+            for (int i = 0; i < accounts.length(); i++) {
+                JSONObject a = accounts.optJSONObject(i);
+                if (a == null) continue;
+                if ("running".equals(a.optString("status"))
+                        && !a.optBoolean("paused", false)) {
+                    String room = a.optString("room", "");
+                    if (room.length() > 0) {
+                        sb.append(" · ").append(a.optString("label", "")).append(" @ ").append(room);
+                        break;
+                    }
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    void syncBackgroundService() {
+        if (destroyed) return;
+        if (games.isEmpty() && starting.isEmpty()) {
+            BotService.stop(this);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionAsked
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionAsked = true;
+            try {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+            } catch (Exception ignored) { }
+        }
+        String text = lastOverlayData != null ? notificationText(lastOverlayData) : "正在后台运行挂机脚本";
+        try {
+            if (!BotService.isRunning()) BotService.start(this, text);
+            else BotService.updateNotification(this, text);
+        } catch (Exception e) {
+            Toast.makeText(this, "启动后台服务失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        startOverlayTicker();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (overlay != null) overlay.hide();
+        syncOverlayPermissionToDashboard();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean granted = Settings.canDrawOverlays(this);
+        boolean handledReturn = false;
+        if (awaitingOverlayReturn) {
+            awaitingOverlayReturn = false;
+            overlayFlow = false;
+            handledReturn = true;
+            syncOverlayPermissionToDashboard();
+            if (granted) {
+                Toast.makeText(this, "悬浮窗权限已开启，最小化后自动显示", Toast.LENGTH_SHORT).show();
+            } else {
+                showOverlayGuideDialog(true);
+            }
+        } else {
+            overlayFlow = false;
+            syncOverlayPermissionToDashboard();
+        }
+        if (missedOverlayOnBackground) {
+            missedOverlayOnBackground = false;
+            if (!granted && !handledReturn) showOverlayGuideDialog(false);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (isFinishing() || isChangingConfigurations() || overlayFlow || fileChooserFlow) return;
+        /* 息屏导致的 onStop 不弹悬浮框；脚本仍由前台服务 + 唤醒锁继续跑 */
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) return;
+        if (Settings.canDrawOverlays(this)) {
+            missedOverlayOnBackground = false;
+            for (WebView v : games.values()) v.resumeTimers();
+            if (dash != null) dash.resumeTimers();
+            if (overlay != null) {
+                overlay.show(lastOverlayData);
+                startOverlayTicker();
+                fetchOverlayData();
+            }
+        } else {
+            missedOverlayOnBackground = true;
+            Toast.makeText(this, "未开启悬浮窗权限，无法显示后台悬浮框；回到应用后按引导开启", Toast.LENGTH_LONG).show();
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     WebView newWebView() {
         WebView w = new WebView(this);
@@ -563,7 +927,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         finishFileSelection(null);
+        if (uiHandler != null) uiHandler.removeCallbacks(overlayTicker);
+        tickerRunning = false;
+        if (overlay != null) overlay.destroy();
+        BotService.stop(this);
         starting.clear();
         pendingRpc.clear();
         for (WebView v : games.values()) {

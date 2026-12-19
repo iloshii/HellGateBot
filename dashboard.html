@@ -24,6 +24,7 @@
     --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0;
@@ -102,7 +103,50 @@
   }
   input:hover, select:hover { border-color: var(--border-2); }
   input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91, 140, 255, .18); background-color: rgba(8, 12, 20, .78); }
-  input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0; flex: none; accent-color: var(--accent); }
+  input[type="checkbox"], input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    margin: 0;
+    flex: none;
+    border: 1px solid rgba(255, 255, 255, .24);
+    border-radius: 5px;
+    background-color: rgba(255, 255, 255, .045);
+    background-image: none;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 12px 12px;
+    box-shadow: none;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color .15s, border-color .15s, box-shadow .15s, transform .08s;
+  }
+  input[type="checkbox"]:hover, input[type="radio"]:hover {
+    border-color: rgba(154, 140, 255, .72);
+    background-color: rgba(140, 123, 255, .12);
+  }
+  input[type="checkbox"]:checked {
+    border-color: #b2a7ff;
+    background-color: #7b6cff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.2 8.4l3 3.1 6.6-7.2' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    box-shadow: 0 2px 8px rgba(110, 96, 255, .38);
+  }
+  input[type="radio"] { border-radius: 50%; }
+  input[type="radio"]:checked {
+    border-color: #b2a7ff;
+    background-color: #7b6cff;
+    background-image: radial-gradient(circle, #fff 0 34%, transparent 38%);
+    box-shadow: 0 2px 8px rgba(110, 96, 255, .38);
+  }
+  input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(.93); }
+  input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+    outline: none;
+    border-color: #b2a7ff;
+    box-shadow: 0 0 0 3px rgba(140, 123, 255, .32);
+  }
+  input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
   input[type="number"] { font-variant-numeric: tabular-nums; }
   input[type="range"] { padding: 0; border: none; background: transparent; box-shadow: none; height: 22px; accent-color: var(--accent); }
   input[type="range"]:focus { box-shadow: none; }
@@ -159,6 +203,29 @@
     white-space: nowrap;
   }
   .top-actions { margin-left: auto; display: flex; gap: 8px; }
+  .top-actions button.overlay-btn { display: none; color: #f6c35b; }
+  .top-actions button.overlay-btn.is-on { color: #72dc9a; }
+  .overlay-banner {
+    display: none;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 18px;
+    border-bottom: 1px solid rgba(251, 191, 36, .35);
+    background: rgba(251, 191, 36, .11);
+  }
+  body.android-overlay-pending .overlay-banner { display: flex; }
+  .overlay-banner-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .overlay-banner-copy b { color: #fbbf24; font-size: 12px; font-weight: 650; }
+  .overlay-banner-copy span { color: #d7bd7e; font-size: 11px; line-height: 1.45; }
+  .overlay-banner button { flex: none; padding: 6px 10px; font-size: 11px; border-radius: 8px; white-space: nowrap; }
+  .overlay-banner button.overlay-banner-main { background: #fbbf24; border-color: transparent; color: #2a1d00; font-weight: 650; }
+  @media (max-width: 860px) {
+    .overlay-banner { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+    .overlay-banner-copy { flex-basis: 100%; }
+    .overlay-banner button { flex: 1 1 0; }
+  }
+
 
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -507,9 +574,6 @@
   .brand { gap: 9px; }
   .brand h1 { font-size: 13px; letter-spacing: .01em; }
   #summary { font-size: 11px; border: 0; background: transparent; padding: 4px 9px; }
-  .top-tabs { display: flex; gap: 3px; padding: 3px; margin: 0 auto; border: 1px solid var(--border); border-radius: 11px; background: rgba(255,255,255,.035); }
-  .top-tabs button { border: 0; padding: 6px 12px; border-radius: 8px; color: var(--muted); background: transparent; font-size: 11px; }
-  .top-tabs button:hover, .top-tabs button.active { color: var(--text); background: rgba(255,255,255,.10); border-color: transparent; }
   .top-actions { gap: 7px; }
   .top-actions button { font-size: 11px; padding: 7px 10px; border-radius: 9px; }
   button { background: rgba(255,255,255,.045); border-color: var(--border); }
@@ -630,14 +694,12 @@
   #toast { background: var(--panel-strong); border-color: var(--border); }
 
   @media (max-width: 1120px) and (min-width: 861px) {
-    main { grid-template-columns: 205px minmax(500px, 1fr) 245px; }
+    main { grid-template-columns: minmax(160px, 205px) minmax(0, 1fr) minmax(190px, 245px); }
     #tabbody { padding-left: 14px; padding-right: 14px; }
     .tabs-wrap { padding-left: 14px; padding-right: 14px; }
   }
   @media (max-width: 860px) {
     #app { padding: 0; gap: 0; }
-    .top-tabs { order: 6; flex-basis: 100%; margin: 0; width: 100%; }
-    .top-tabs button { flex: 1; }
     main { display: flex; gap: 0; overflow: hidden; }
     #left, #mid, #right {
       display: none;
@@ -730,9 +792,370 @@
     .status-kpis, .status-two { grid-template-columns: 1fr; }
     .status-wide { grid-column: auto; }
   }
+
+  /* ---------- 统一的工作区 Tab 栏（唯一的页面内导航） ---------- */
+  #mid .tabs-wrap { padding: 16px 20px 0; min-width: 0; }
+  #tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .035);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #tabs::-webkit-scrollbar { display: none; }
+  #tabs button {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 6px 13px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: none;
+    transition: color .15s, background .15s;
+  }
+  #tabs button:hover { color: var(--text); background: rgba(255, 255, 255, .07); }
+  #tabs button.on {
+    color: #fff;
+    background: rgba(140, 123, 255, .34);
+    box-shadow: inset 0 0 0 1px rgba(140, 123, 255, .45);
+  }
+  .tabs-wrap[hidden] { display: none !important; }
+
+  @media (max-width: 1120px) and (min-width: 861px) {
+    #mid .tabs-wrap { padding-left: 14px; padding-right: 14px; }
+  }
+  @media (max-width: 860px) {
+    .topbar {
+      padding: 8px 12px;
+      padding-top: max(8px, env(safe-area-inset-top));
+      gap: 8px;
+      border-radius: 0;
+      border-left: 0;
+      border-right: 0;
+      border-top: 0;
+      box-shadow: none;
+      background: rgba(13, 14, 18, .92);
+    }
+    .topbar::before { display: none; }
+    #summary {
+      order: 0;
+      flex-basis: auto;
+      margin-left: auto;
+      min-width: 0;
+      padding: 0;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .top-actions {
+      order: 4;
+      flex-basis: 100%;
+      margin-left: 0;
+      gap: 6px;
+    }
+    .top-actions button {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 7px 4px;
+      font-size: 11px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    #mid .tabs-wrap { padding: 10px 12px 0; }
+    #tabs {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      width: 100%;
+      gap: 4px;
+      border-radius: 12px;
+      overflow: visible;
+      scroll-snap-type: none;
+    }
+    #tabs button {
+      min-width: 0;
+      min-height: 40px;
+      padding: 8px 4px;
+      font-size: clamp(10px, 3.2vw, 12px);
+      border-radius: 9px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    #mnav button { min-height: 46px; }
+    #mnav button.on {
+      color: #fff;
+      background: rgba(140, 123, 255, .18);
+      border-color: rgba(140, 123, 255, .40);
+    }
+  }
+  @media (max-width: 360px) {
+    .top-actions button { padding: 7px 2px; font-size: 10px; }
+  }
+
+  /* ---------- 自定义下拉框（替代系统默认 select 外观和弹层） ---------- */
+  .dy-select { position: relative; display: inline-flex; width: 100%; min-width: 0; vertical-align: middle; }
+  .dy-select-native {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 1px !important;
+    height: 1px !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    clip: rect(0 0 0 0) !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .dy-select-trigger {
+    display: flex;
+    align-items: center;
+    position: relative;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 34px 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .045);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: none;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  .dy-select-trigger:hover { border-color: var(--border-2); background: rgba(255, 255, 255, .07); }
+  .dy-select.open .dy-select-trigger,
+  .dy-select-trigger:focus-visible {
+    outline: none;
+    border-color: rgba(140, 123, 255, .75);
+    background: rgba(255, 255, 255, .075);
+    box-shadow: 0 0 0 3px rgba(140, 123, 255, .18);
+  }
+  .dy-select-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-size: 13px;
+  }
+  .dy-select-arrow {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23a7a8b4' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+    opacity: .85;
+    transition: transform .15s, opacity .15s;
+    pointer-events: none;
+  }
+  .dy-select.open .dy-select-arrow { transform: rotate(180deg); opacity: 1; }
+  .dy-select.disabled { opacity: .5; }
+  .dy-select.disabled .dy-select-trigger { cursor: not-allowed; }
+  .dy-select-menu {
+    position: fixed;
+    z-index: 9999;
+    min-width: 140px;
+    max-width: min(360px, calc(100vw - 16px));
+    max-height: min(320px, 60vh);
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid var(--border-2);
+    border-radius: 12px;
+    background: #1b1e28;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05);
+    color: var(--text);
+    animation: dyMenuIn .12s ease-out;
+  }
+  @keyframes dyMenuIn {
+    from { opacity: 0; transform: translateY(-4px) scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+  .dy-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 34px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: left;
+    white-space: nowrap;
+    box-shadow: none;
+    cursor: pointer;
+  }
+  .dy-select-option > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dy-select-option:hover, .dy-select-option.active {
+    background: rgba(140, 123, 255, .18);
+    color: #fff;
+    border-color: transparent;
+  }
+  .dy-select-option.selected { color: #d8d2ff; background: rgba(140, 123, 255, .13); }
+  .dy-select-option.selected:hover, .dy-select-option.selected.active { background: rgba(140, 123, 255, .24); }
+  .dy-select-option:disabled { opacity: .4; cursor: not-allowed; }
+  .dy-select-check { width: 14px; height: 14px; flex: none; background: center/contain no-repeat; }
+  .dy-select-option.selected .dy-select-check {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.2 8.4l3 3.1 6.6-7.2' fill='none' stroke='%23d8d2ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .dy-select-empty { padding: 10px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 860px) {
+    .c {
+      min-height: 44px;
+      padding: 6px 0;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .f { gap: 7px; font-size: 13px; }
+    .f > span { font-size: 13px; }
+    input[type="checkbox"], input[type="radio"] {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background-size: 15px 15px;
+    }
+    input[type="radio"] { border-radius: 50%; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select {
+      min-height: 44px;
+      padding: 10px 12px;
+      font-size: 14px;
+      border-radius: 11px;
+    }
+    select { padding-right: 34px; }
+    .dy-select-trigger {
+      min-height: 46px;
+      padding: 11px 38px 11px 13px;
+      border-radius: 11px;
+    }
+    .dy-select-label { font-size: 14px; }
+    .dy-select-arrow { right: 13px; width: 16px; height: 16px; margin-top: -8px; }
+    .dy-select-option { min-height: 48px; padding: 12px 13px; font-size: 14px; }
+    .dy-select-menu { max-height: min(50vh, 360px); padding: 6px; border-radius: 14px; }
+    .kw-add-row button { min-height: 44px; }
+    .rowline > button.sm { min-height: 36px; padding: 7px 10px; }
+  }
+  /* ---------- loading 指示 ---------- */
+  #global-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 10000;
+    pointer-events: none;
+    opacity: 0;
+    overflow: hidden;
+    transition: opacity .15s;
+  }
+  #global-progress.on { opacity: 1; }
+  #global-progress i {
+    display: block;
+    width: 42%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, #8c7bff 25%, #5f79ff 75%, transparent);
+    animation: dyProgress 1.05s ease-in-out infinite;
+  }
+  @keyframes dyProgress {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(340%); }
+  }
+  @keyframes dySpin { to { transform: rotate(360deg); } }
+  .spinner {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 2px solid rgba(255, 255, 255, .18);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: dySpin .78s linear infinite;
+  }
+  .loading-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 28px 12px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .loading-state.error { color: var(--err); }
+  #acclist > .loading-state { width: 100%; padding: 20px 8px; }
+  .loading-card {
+    grid-column: 1 / -1;
+    min-height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .loading-error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: var(--err);
+    font-size: 12px;
+    text-align: center;
+  }
+  button.is-loading {
+    color: transparent !important;
+    pointer-events: none;
+    position: relative;
+  }
+  button.is-loading > * { opacity: 0 !important; }
+  button.is-loading::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border: 2px solid rgba(255, 255, 255, .28);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: dySpin .75s linear infinite;
+  }
+  button.mini-switch.is-loading::after { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+  @media (prefers-reduced-motion: reduce) {
+    .dy-select-menu { animation: none; }
+  }
 </style>
 </head>
 <body data-mview="mid">
+<div id="global-progress" aria-hidden="true"><i></i></div>
 <div id="app">
   <header class="topbar">
     <div class="brand">
@@ -742,19 +1165,22 @@
       <h1>地狱之门挂机控制台</h1>
     </div>
     <span id="summary">—</span>
-    <nav class="top-tabs" aria-label="主导航">
-      <button type="button" data-top-tab="status" class="active">概览</button>
-      <button type="button" data-top-tab="farm">自动化</button>
-      <button type="button" data-top-tab="rules">规则</button>
-      <button type="button" data-top-tab="profiles">方案</button>
-    </nav>
     <div class="top-actions">
+      <button type="button" data-act="overlay-perm" id="overlay-perm" class="ghost overlay-btn">悬浮窗</button>
       <button type="button" data-act="start-all">全部启动</button>
       <button type="button" data-act="hide-all" class="ghost">全部隐藏</button>
       <button type="button" data-act="toggle-current" id="toggle-current">暂停当前</button>
       <button type="button" data-act="add-acc" class="primary">+ 添加账号</button>
     </div>
   </header>
+  <div id="overlay-banner" class="overlay-banner" role="alert">
+    <div class="overlay-banner-copy">
+      <b>后台悬浮窗未授权</b>
+      <span>按引导开启「显示在其他应用上层」后，最小化才会显示悬浮框并在后台继续挂机。</span>
+    </div>
+    <button type="button" data-act="overlay-perm" class="overlay-banner-main">去开启</button>
+    <button type="button" data-act="overlay-guide" class="ghost">查看步骤</button>
+  </div>
 
   <main>
     <aside id="left" aria-label="账号列表">
@@ -764,12 +1190,12 @@
 
     <section id="mid" aria-label="控制台">
       <div class="tabs-wrap">
-        <div class="tabs" id="tabs" role="tablist">
-          <button type="button" data-tab="status" class="on">状态</button>
-          <button type="button" data-tab="account">账号设置</button>
-          <button type="button" data-tab="farm">挂机设置</button>
-          <button type="button" data-tab="rules">规则</button>
-          <button type="button" data-tab="profiles">方案</button>
+        <div class="tabs" id="tabs" role="tablist" aria-label="控制台页面">
+          <button type="button" role="tab" data-tab="status" class="on" aria-selected="true">状态</button>
+          <button type="button" role="tab" data-tab="account" aria-selected="false">账号设置</button>
+          <button type="button" role="tab" data-tab="farm" aria-selected="false">挂机设置</button>
+          <button type="button" role="tab" data-tab="rules" aria-selected="false">规则</button>
+          <button type="button" role="tab" data-tab="profiles" aria-selected="false">方案</button>
         </div>
       </div>
       <div id="tabbody"></div>
@@ -831,10 +1257,10 @@
     <label class="f"><span>游戏链接（可选）</span>
       <input name="url" placeholder="http://dy.dygame.net/card.php?name=xxx&pwd=xxx" /></label>
     <label class="f"><span>服务器（可选）</span>
-      <select name="serverName" id="add-server"><option value="">自动选择</option></select></label>
+      <select name="serverName" id="add-server"><option value="">自动选择（按链接里的 ser）</option></select></label>
     <div class="muted" style="margin:-4px 0 8px">链接里有 uid/pwd/ser 就自动带上；没有也能添加，进游戏窗口里手动登录一次，之后会记住。</div>
-    <label class="c"><input type="checkbox" name="headless" checked /> 无头运行（不显示窗口）</label>
-    <label class="c"><input type="checkbox" name="autoStart" checked /> 添加后立即启动</label>
+    <label class="c"><input type="checkbox" name="headless" /> 无头运行（不显示窗口）</label>
+    <label class="c"><input type="checkbox" name="autoStart" /> 添加后立即启动</label>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
       <button type="button" data-act="cancel-add" class="ghost">取消</button>
       <button type="submit" class="primary">添加</button>
@@ -932,32 +1358,109 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  var apiPending = 0;
+  var apiProgressTimer = null;
+  function apiProgressStart() {
+    apiPending++;
+    if (apiPending === 1) {
+      apiProgressTimer = setTimeout(function () {
+        apiProgressTimer = null;
+        var el = document.getElementById("global-progress");
+        if (el && apiPending > 0) el.classList.add("on");
+      }, 140);
+    }
+  }
+  function apiProgressEnd() {
+    if (apiPending > 0) apiPending--;
+    if (apiPending === 0) {
+      if (apiProgressTimer) { clearTimeout(apiProgressTimer); apiProgressTimer = null; }
+      var el = document.getElementById("global-progress");
+      if (el) el.classList.remove("on");
+    }
+  }
   function api(path, opts) {
     opts = opts || {};
+    var silent = opts.silent === true;
+    var p;
     /* 安卓：hub 就在本页，直接调用；桌面：走 HTTP */
-    if (window.__hubApi) return window.__hubApi(path, opts);
-    var init = { method: opts.method || "GET", cache: "no-store", headers: {} };
-    if (opts.body !== undefined) {
-      init.headers["content-type"] = "application/json";
-      init.body = JSON.stringify(opts.body);
-    }
-    return fetch(path, init).then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
-        return j;
+    if (window.__hubApi) {
+      p = window.__hubApi(path, opts);
+    } else {
+      var init = { method: opts.method || "GET", cache: "no-store", headers: {} };
+      if (opts.body !== undefined) {
+        init.headers["content-type"] = "application/json";
+        init.body = JSON.stringify(opts.body);
+      }
+      p = fetch(path, init).then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+          return j;
+        });
       });
-    });
+    }
+    if (silent) return p;
+    apiProgressStart();
+    return p.then(function (v) { apiProgressEnd(); return v; }, function (e) { apiProgressEnd(); throw e; });
+  }
+  /* 区服下拉固定写死，不再从 serverCfg / 通行证页面动态获取 */
+  var FIXED_SERVERS = [
+    { ser: "ser21", name: "天秤", label: "地狱之门[天秤]" },
+    { ser: "ser20", name: "处女", label: "地狱之门[处女](如火如荼)" },
+    { ser: "ser19", name: "狮子", label: "地狱之门[狮子](如火如荼)" },
+    { ser: "ser18", name: "巨蟹", label: "地狱之门[巨蟹](如火如荼)" },
+    { ser: "ser17", name: "双子", label: "地狱之门[双子](如火如荼)" },
+    { ser: "ser16", name: "金牛", label: "地狱之门[金牛](如火如荼)" },
+    { ser: "ser14", name: "双鱼", label: "地狱之门[双鱼](如火如荼)" },
+    { ser: "ser15", name: "白羊", label: "地狱之门[白羊](如火如荼)" },
+    { ser: "ser8", name: "中土", label: "地狱之门[中土](经典传世)" },
+    { ser: "ser5", name: "轮回", label: "地狱之门[轮回](经典传世)" },
+    { ser: "ser3", name: "天启", label: "地狱之门[天启](经典传世)" },
+    { ser: "ser2", name: "永恒", label: "地狱之门[永恒](经典传世)" }
+  ];
+  function fixedServerOptionsHtml(selectedSer, includeAuto) {
+    var out = "";
+    if (includeAuto) out += '<option value=""' + (!selectedSer ? " selected" : "") + ">自动选择（按链接里的 ser）</option>";
+    out += FIXED_SERVERS.map(function (s) {
+      return '<option value="' + s.ser + '" data-name="' + esc(s.name) + '"' + (s.ser === selectedSer ? " selected" : "") + ">" + esc(s.label) + "</option>";
+    }).join("");
+    return out;
+  }
+  function serFromUrl(url) {
+    var raw = String(url || "").trim();
+    if (!raw) return "";
+    try {
+      var u = new URL(raw, "http://dy.dygame.net");
+      var keys = ["ser", "_ser", "s", "server", "zone"];
+      for (var i = 0; i < keys.length; i++) {
+        var v = u.searchParams.get(keys[i]);
+        if (v && v.trim()) return v.trim();
+      }
+    } catch (e) {}
+    return "";
+  }
+  function applyUrlSerToSelect(sel, url) {
+    if (!sel) return;
+    var raw = serFromUrl(url);
+    if (!raw) return;
+    var code = String(raw).toLowerCase();
+    for (var i = 0; i < FIXED_SERVERS.length; i++) {
+      if (FIXED_SERVERS[i].ser === code) {
+        sel.value = code;
+        syncSelectControl(sel);
+        return;
+      }
+    }
   }
   function loadAddServers() {
     var sel = $("#add-server");
     if (!sel) return;
-    api("/api/servers").catch(function () { return []; }).then(function (list) {
-      var cur = sel.value;
-      sel.innerHTML = '<option value="">自动选择</option>' + (Array.isArray(list) ? list : []).map(function (s) {
-        return '<option value="' + esc(s.ser) + '" data-name="' + esc(s.name) + '">' + esc(s.name) + (s.name !== s.ser ? " (" + esc(s.ser) + ")" : "") + "</option>";
-      }).join("");
-      if (cur && Array.prototype.some.call(sel.options, function (o) { return o.value === cur; })) sel.value = cur;
-    });
+    var cur = sel.value;
+    sel.innerHTML = fixedServerOptionsHtml("", true);
+    if (cur && FIXED_SERVERS.some(function (s) { return s.ser === cur; })) sel.value = cur;
+    var form = $("#addform");
+    var url = form && form.elements.url ? String(form.elements.url.value || "").trim() : "";
+    applyUrlSerToSelect(sel, url);
+    syncSelectControl(sel);
   }
   function toast(msg, isErr) {
     var t = $("#toast");
@@ -971,6 +1474,43 @@
     for (var i = 0; i < ACCTS.length; i++) if (ACCTS[i].id === SEL) return ACCTS[i];
     return null;
   }
+  function loadingHtml(text) {
+    return '<div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>' + esc(text || "加载中…") + "</span></div>";
+  }
+  function setTabLoading(text) {
+    var body = $("#tabbody");
+    if (body) body.innerHTML = '<div class="card loading-card">' + loadingHtml(text || "加载中…") + "</div>";
+  }
+  function tabLoadError(msg) {
+    var body = $("#tabbody");
+    if (!body) return;
+    body.innerHTML = '<div class="card loading-card"><div class="loading-error"><span>' +
+      esc(msg || "加载失败") + '</span><button type="button" class="sm" data-act="tab-retry">重试</button></div></div>';
+  }
+  function setBtnLoading(btn, on) {
+    if (!btn || btn.tagName !== "BUTTON") return;
+    if (on) {
+      if (!btn.classList.contains("is-loading")) btn.setAttribute("data-prev-disabled", btn.disabled ? "1" : "0");
+      btn.classList.add("is-loading");
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+    } else {
+      btn.classList.remove("is-loading");
+      btn.disabled = btn.getAttribute("data-prev-disabled") === "1";
+      btn.removeAttribute("data-prev-disabled");
+      btn.removeAttribute("aria-busy");
+    }
+  }
+  function withBtnLoading(btn, promise) {
+    setBtnLoading(btn, true);
+    return Promise.resolve(promise).then(
+      function (v) { setBtnLoading(btn, false); return v; },
+      function (e) { setBtnLoading(btn, false); throw e; }
+    );
+  }
+  var tabLoadSeq = 0;
+  var logsLoaded = false;
+  var BUSY_ACCT = {};
   var HOLD = {};
   /* 没采集到的字段沿用上一次的值；fresh 记录本次真正读到的字段，用来区分「实时/上次读数」 */
   function stickyState(a) {
@@ -1017,6 +1557,320 @@
     return null;
   }
 
+  /* ---------------- 自定义下拉框组件 ---------------- */
+  var activeSelectMenu = null;
+
+  function syncSelectControl(sel) {
+    if (!sel) return;
+    if (sel._dySync) sel._dySync();
+    else enhanceSelect(sel);
+  }
+  function closeSelectMenu() {
+    var m = activeSelectMenu;
+    if (!m) return;
+    activeSelectMenu = null;
+    m.wrap.classList.remove("open");
+    m.trigger.setAttribute("aria-expanded", "false");
+    if (m.cleanup) m.cleanup();
+    if (m.menu.parentNode) m.menu.parentNode.removeChild(m.menu);
+  }
+  function openSelectMenu(sel, trigger, wrap, updateLabel) {
+    var menu = document.createElement("div");
+    menu.className = "dy-select-menu";
+    menu.setAttribute("role", "listbox");
+    if (sel.id) menu.id = sel.id + "-menu";
+    var itemEls = [];
+    var active = -1;
+
+    function setActive(idx, focus) {
+      if (idx < 0 || idx >= itemEls.length) return;
+      active = idx;
+      for (var i = 0; i < itemEls.length; i++) itemEls[i].classList.toggle("active", i === idx);
+      var el = itemEls[idx];
+      if (el && focus) {
+        try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+      }
+      if (el && el.scrollIntoView) {
+        try { el.scrollIntoView({ block: "nearest" }); } catch (e3) {}
+      }
+    }
+    function optionPos(idx) {
+      for (var i = 0; i < itemEls.length; i++) if (itemEls[i].getAttribute("data-index") === String(idx)) return i;
+      return -1;
+    }
+    function choose(optionIndex) {
+      var opt = sel.options[optionIndex];
+      if (!opt || opt.disabled) return;
+      var changed = sel.selectedIndex !== optionIndex;
+      sel.selectedIndex = optionIndex;
+      if (updateLabel) updateLabel();
+      closeSelectMenu();
+      try { trigger.focus({ preventScroll: true }); } catch (e) { try { trigger.focus(); } catch (e2) {} }
+      if (changed) {
+        var ev;
+        try { ev = new Event("change", { bubbles: true }); }
+        catch (e) { ev = document.createEvent("Event"); ev.initEvent("change", true, false); }
+        sel.dispatchEvent(ev);
+      }
+    }
+    function build() {
+      menu.innerHTML = "";
+      itemEls = [];
+      active = -1;
+      var count = 0;
+      for (var i = 0; i < sel.options.length; i++) {
+        var opt = sel.options[i];
+        if (!opt || opt.hidden) continue;
+        var item = document.createElement("button");
+        item.type = "button";
+        item.className = "dy-select-option";
+        item.setAttribute("role", "option");
+        item.setAttribute("data-index", String(i));
+        var txt = document.createElement("span");
+        txt.textContent = opt.textContent;
+        item.appendChild(txt);
+        var check = document.createElement("span");
+        check.className = "dy-select-check";
+        check.setAttribute("aria-hidden", "true");
+        item.appendChild(check);
+        var selected = i === sel.selectedIndex;
+        item.classList.toggle("selected", selected);
+        item.setAttribute("aria-selected", selected ? "true" : "false");
+        if (opt.disabled) { item.disabled = true; item.setAttribute("aria-disabled", "true"); }
+        (function (optionIndex, button) {
+          button.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            choose(optionIndex);
+          });
+          button.addEventListener("mousemove", function () {
+            var at = itemEls.indexOf(button);
+            if (at >= 0 && at !== active) setActive(at, false);
+          });
+        })(i, item);
+        menu.appendChild(item);
+        itemEls.push(item);
+        count++;
+      }
+      if (!count) {
+        var empty = document.createElement("div");
+        empty.className = "dy-select-empty";
+        empty.textContent = "暂无可选项";
+        menu.appendChild(empty);
+      }
+    }
+    function position() {
+      var r = trigger.getBoundingClientRect();
+      var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+      menu.style.left = "0px";
+      menu.style.top = "0px";
+      menu.style.minWidth = Math.max(140, Math.round(r.width)) + "px";
+      menu.style.maxWidth = Math.min(vw - 16, 360) + "px";
+      var mw = menu.offsetWidth || Math.max(140, r.width);
+      var mh = menu.offsetHeight || 0;
+      var left = Math.min(Math.max(8, r.left), Math.max(8, vw - mw - 8));
+      var top = r.bottom + 6;
+      if (top + mh > vh - 8 && r.top - 6 - mh >= 8) top = r.top - 6 - mh;
+      else if (top + mh > vh - 8) top = Math.max(8, vh - mh - 8);
+      menu.style.left = Math.round(left) + "px";
+      menu.style.top = Math.round(top) + "px";
+    }
+    function focusActive() {
+      if (!itemEls.length) return;
+      var idx = optionPos(sel.selectedIndex);
+      if (idx < 0) {
+        for (var i = 0; i < itemEls.length; i++) if (!itemEls[i].disabled) { idx = i; break; }
+      }
+      if (idx >= 0) setActive(idx, true);
+    }
+    function moveActive(delta) {
+      if (!itemEls.length) return;
+      var idx = active;
+      for (var n = 0; n < itemEls.length; n++) {
+        idx = (idx + delta + itemEls.length) % itemEls.length;
+        if (!itemEls[idx].disabled) { setActive(idx, true); return; }
+      }
+    }
+    function onKeydown(e) {
+      if (!activeSelectMenu || activeSelectMenu.menu !== menu) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSelectMenu();
+        try { trigger.focus({ preventScroll: true }); } catch (err) {}
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSelectMenu();
+        try { trigger.focus({ preventScroll: true }); } catch (err2) {}
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        moveActive(e.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        e.stopPropagation();
+        var start = e.key === "Home" ? 0 : itemEls.length - 1;
+        var step = e.key === "Home" ? 1 : -1;
+        for (var i = start; i >= 0 && i < itemEls.length; i += step) {
+          if (!itemEls[i].disabled) { setActive(i, true); break; }
+        }
+        return;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (active >= 0 && itemEls[active]) itemEls[active].click();
+      }
+    }
+    menu.addEventListener("keydown", onKeydown);
+    build();
+    var host = (sel.closest && sel.closest("dialog")) || document.body;
+    host.appendChild(menu);
+    position();
+    var onOutside = function (e) {
+      if (!activeSelectMenu || activeSelectMenu.menu !== menu) return;
+      if (menu.contains(e.target) || trigger.contains(e.target)) return;
+      closeSelectMenu();
+    };
+    var onReposition = function () {
+      if (activeSelectMenu && activeSelectMenu.menu === menu) closeSelectMenu();
+    };
+    var onWindowScroll = function (e) {
+      if (!activeSelectMenu || activeSelectMenu.menu !== menu) return;
+      if (e && e.target && menu.contains(e.target)) return;
+      closeSelectMenu();
+    };
+    document.addEventListener("pointerdown", onOutside, true);
+    window.addEventListener("resize", onReposition, true);
+    window.addEventListener("scroll", onWindowScroll, true);
+    var api = {
+      sel: sel, trigger: trigger, wrap: wrap, menu: menu,
+      rebuild: function () {
+        build();
+        position();
+        focusActive();
+      },
+      cleanup: function () {
+        document.removeEventListener("pointerdown", onOutside, true);
+        window.removeEventListener("resize", onReposition, true);
+        window.removeEventListener("scroll", onWindowScroll, true);
+      }
+    };
+    activeSelectMenu = api;
+    wrap.classList.add("open");
+    trigger.setAttribute("aria-expanded", "true");
+    focusActive();
+    return api;
+  }
+  function enhanceSelect(sel) {
+    if (!sel || sel._dySelect || sel.classList.contains("dy-select-native")) return;
+    if (!sel.parentNode) return;
+    sel._dySelect = true;
+    var wrap = document.createElement("div");
+    wrap.className = "dy-select";
+    var style = sel.getAttribute("style");
+    if (style) {
+      wrap.style.cssText = style;
+      sel.removeAttribute("style");
+    }
+    var trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "dy-select-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    var label = document.createElement("span");
+    label.className = "dy-select-label";
+    var arrow = document.createElement("span");
+    arrow.className = "dy-select-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    trigger.appendChild(label);
+    trigger.appendChild(arrow);
+    sel.classList.add("dy-select-native");
+    sel.tabIndex = -1;
+    sel.setAttribute("aria-hidden", "true");
+    var parent = sel.parentNode;
+    parent.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    wrap.appendChild(trigger);
+    var fieldLabel = "";
+    try {
+      var lbl = sel.closest("label");
+      if (lbl) {
+        var firstSpan = lbl.querySelector("span");
+        fieldLabel = String(firstSpan ? firstSpan.textContent : lbl.textContent).replace(/\s+/g, " ").trim().slice(0, 40);
+      }
+    } catch (e) {}
+    function updateLabel() {
+      var opt = sel.options[sel.selectedIndex];
+      var text = opt ? opt.textContent : "";
+      label.textContent = text || "未选择";
+      trigger.disabled = !!sel.disabled;
+      wrap.classList.toggle("disabled", !!sel.disabled);
+      trigger.setAttribute("aria-label", (fieldLabel ? fieldLabel + "：" : "") + (text || "未选择"));
+    }
+    sel._dySync = updateLabel;
+    updateLabel();
+    function openMenu() {
+      if (sel.disabled) return;
+      if (activeSelectMenu && activeSelectMenu.sel === sel) { closeSelectMenu(); return; }
+      if (activeSelectMenu) closeSelectMenu();
+      openSelectMenu(sel, trigger, wrap, updateLabel);
+    }
+    trigger.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openMenu();
+    });
+    trigger.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        openMenu();
+      } else if (e.key === "Escape") {
+        closeSelectMenu();
+      }
+    });
+    var mo = new MutationObserver(function () {
+      if (!wrap.isConnected) { mo.disconnect(); return; }
+      updateLabel();
+      if (activeSelectMenu && activeSelectMenu.sel === sel) activeSelectMenu.rebuild();
+    });
+    mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "label"] });
+  }
+  function enhanceAllSelects(root) {
+    var scope = root || document;
+    if (!scope.querySelectorAll) return;
+    var list = scope.querySelectorAll("select:not(.dy-select-native)");
+    for (var i = 0; i < list.length; i++) enhanceSelect(list[i]);
+  }
+  if (typeof MutationObserver === "function") {
+    var selectObserver = new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var added = records[i].addedNodes;
+        for (var j = 0; j < added.length; j++) {
+          var n = added[j];
+          if (!n || n.nodeType !== 1) continue;
+          if (n.tagName === "SELECT") {
+            if (!n.classList.contains("dy-select-native")) enhanceSelect(n);
+          } else if (n.querySelectorAll) {
+            var inner = n.querySelectorAll("select:not(.dy-select-native)");
+            for (var k = 0; k < inner.length; k++) enhanceSelect(inner[k]);
+          }
+        }
+      }
+    });
+    selectObserver.observe(document.body, { childList: true, subtree: true });
+  }
+  enhanceAllSelects(document);
+
   /* ---------------- 左栏 ---------------- */
   function statusColor(a) {
     if (a.status === "error") return "var(--err)";
@@ -1044,6 +1898,12 @@
       var hp = pctOf(a);
       var room = st.room || (st.panel ? "面板:" + st.panel : "—");
       var paused = a.status === "running" && st.run === false;
+      var busyAct = BUSY_ACCT[a.id] || "";
+      function cardBtn(act, label) {
+        var busy = busyAct === act;
+        return '<button class="sm' + (busy ? " is-loading" : "") + '" data-act="' + act + '"' +
+          (busyAct ? " disabled" : "") + (busy ? ' aria-busy="true"' : "") + ">" + label + "</button>";
+      }
       return (
         '<div class="acc' + (a.id === SEL ? " sel" : "") + '" data-id="' + esc(a.id) + '">' +
         '<div class="row"><span class="dot" style="background:' + statusColor(a) + '"></span>' +
@@ -1052,10 +1912,10 @@
         '<span style="flex:1"></span><span class="muted">' + esc(a.status) + "</span></div>" +
         '<div class="sub">' + esc(room) + (hp === null ? "" : " · 生命 " + hp + "%") + "</div>" +
         '<div class="acts">' +
-        '<button class="sm" data-act="start">启动</button>' +
-        '<button class="sm" data-act="stop">停止</button>' +
-        '<button class="sm" data-act="' + (paused ? "resume" : "pause") + '">' + (paused ? "继续" : "暂停") + "</button>" +
-        '<button class="sm" data-act="' + (a.visible ? "hide" : "show") + '">' + (a.visible ? "隐藏" : "显示") + "</button>" +
+        cardBtn("start", "启动") +
+        cardBtn("stop", "停止") +
+        cardBtn(paused ? "resume" : "pause", paused ? "继续" : "暂停") +
+        cardBtn(a.visible ? "hide" : "show", a.visible ? "隐藏" : "显示") +
         "</div></div>"
       );
     }).join("");
@@ -1126,18 +1986,30 @@
   }
 
   /* ---------------- 中栏 ---------------- */
+  function syncTabsUI() {
+    var wrap = $("#mid .tabs-wrap");
+    if (wrap) wrap.hidden = !cur();
+    Array.prototype.forEach.call($("#tabs").children, function (x) {
+      var on = x.getAttribute("data-tab") === TAB;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
   function renderTab() {
     var body = $("#tabbody");
     var a = cur();
+    syncTabsUI();
+    tabLoadSeq++;
     if (!a) {
-      body.innerHTML = '<div class="card muted">左侧选择或添加一个账号。</div>';
+      body.innerHTML = "";
       return;
     }
+    var seq = tabLoadSeq;
     if (TAB === "status") return renderStatus(a);
-    if (TAB === "account") return renderAccountForm(a);
-    if (TAB === "farm") return renderFarmForm(a);
-    if (TAB === "rules") return loadRulesForm(a);
-    if (TAB === "profiles") return loadProfiles(a);
+    if (TAB === "account") return renderAccountForm(a, seq);
+    if (TAB === "farm") return renderFarmForm(a, seq);
+    if (TAB === "rules") return loadRulesForm(a, seq);
+    if (TAB === "profiles") return loadProfiles(a, seq);
   }
   function formatDuration(ms) {
     var n = Math.max(0, Number(ms) || 0);
@@ -1235,42 +2107,43 @@
     body.scrollTop = prevScroll;
   }
 
-  function renderAccountForm(a) {
-    Promise.all([
-      api("/api/accounts/" + encodeURIComponent(a.id)),
-      api("/api/servers").catch(function () { return []; })
-    ]).then(function (res) {
-      var full = res[0];
-      var servers = Array.isArray(res[1]) ? res[1] : [];
+  function renderAccountForm(a, seq) {
+    setTabLoading("正在加载账号设置…");
+    api("/api/accounts/" + encodeURIComponent(a.id)).then(function (full) {
+      if (seq !== tabLoadSeq || TAB !== "account" || SEL !== a.id) return;
       ACCOUNT_RAW = full;
-      var curSer = full.ser || "";
-      if (curSer && !servers.some(function (s) { return s.ser === curSer; })) {
-        servers = [{ ser: curSer, name: full.serverName || curSer }].concat(servers);
+      var curSer = String(full.ser || "").toLowerCase();
+      var fixed = FIXED_SERVERS.some(function (s) { return s.ser === curSer; });
+      var opts = fixedServerOptionsHtml(curSer, !curSer);
+      if (curSer && !fixed) {
+        opts += '<option value="' + esc(curSer) + '" data-name="' + esc(full.serverName || curSer) + '" selected>' + esc(full.serverName || curSer) + " (" + esc(curSer) + ")</option>";
       }
-      var selSer = curSer || (servers[0] && servers[0].ser) || "";
-      var serverOpts = servers.length
-        ? servers.map(function (s) {
-            return '<option value="' + esc(s.ser) + '"' + (s.ser === selSer ? " selected" : "") + ">" + esc(s.name) + (s.name !== s.ser ? " (" + esc(s.ser) + ")" : "") + "</option>";
-          }).join("")
-        : '<option value="">暂无服务器列表</option>';
       $("#tabbody").innerHTML =
         '<div class="card">' +
         '<label class="f"><span>备注</span><input id="f-label" value="' + esc(full.label || "") + '" placeholder="账号备注"></label>' +
         '<label class="f"><span>账号地址</span><input id="f-url" value="' + esc(full.url || "") + '" placeholder="通行证地址或游戏链接"></label>' +
-        '<label class="f"><span>服务器</span><select id="f-server">' + serverOpts + "</select></label>" +
+        '<label class="f"><span>服务器</span><select id="f-server">' + opts + "</select></label>" +
         '<div class="rowline" style="margin-top:12px">' +
         '<button class="primary" data-act="save-acc">保存</button>' +
         '<button class="danger" data-act="del-acc">删除</button>' +
         "</div></div>";
+    }).catch(function (err) {
+      if (seq !== tabLoadSeq || TAB !== "account" || SEL !== a.id) return;
+      tabLoadError("加载账号设置失败：" + err.message);
     });
   }
   function collectAccount() {
     var sel = $("#f-server");
     var patch = {
       label: $("#f-label").value.trim(),
-      url: $("#f-url").value.trim(),
-      ser: sel ? sel.value : ""
+      url: $("#f-url").value.trim()
     };
+    if (sel && sel.value) {
+      patch.ser = sel.value;
+      var opt = sel.options[sel.selectedIndex];
+      var name = opt ? String(opt.getAttribute("data-name") || "").trim() : "";
+      if (name) patch.serverName = name;
+    }
     if (ACCOUNT_RAW) {
       if (ACCOUNT_RAW.uid) patch.uid = ACCOUNT_RAW.uid;
       if (ACCOUNT_RAW.pwd) patch.pwd = ACCOUNT_RAW.pwd;
@@ -1368,8 +2241,10 @@
     }).join("");
   }
 
-  function renderFarmForm(a) {
+  function renderFarmForm(a, seq) {
+    setTabLoading("正在加载挂机设置…");
     api("/api/accounts/" + encodeURIComponent(a.id) + "/config").then(function (cfg) {
+      if (seq !== tabLoadSeq || TAB !== "farm" || SEL !== a.id) return;
       formVer = cfg.version === undefined ? null : Number(cfg.version);
       var f = (cfg.effective && cfg.effective.farm) || {};
       FORM_FARM = JSON.parse(JSON.stringify(f));
@@ -1463,6 +2338,7 @@
             opts += '<option value="' + i + '">第 ' + (i + 1) + ' 步' + (nm ? " · " + esc(nm) : "") + "</option>";
           });
           $("#f-dg-step").innerHTML = opts;
+          syncSelectControl($("#f-dg-step"));
           /* 切换副本：先暂存旧副本的关键字，再显示新副本的关键字 */
           DG_KW = DG_KW || {};
           var prev = this.getAttribute("data-prev") || (FORM_FARM.dungeon && FORM_FARM.dungeon.id) || "";
@@ -1515,6 +2391,9 @@
         if (mi !== null) skillMap[Number(mi)].monster = e.target.value;
         if (si !== null) skillMap[Number(si)].skill = e.target.value;
       });
+    }).catch(function (err) {
+      if (seq !== tabLoadSeq || TAB !== "farm" || SEL !== a.id) return;
+      tabLoadError("加载挂机设置失败：" + err.message);
     });
   }
   function collectFarm() {
@@ -1581,8 +2460,10 @@
     else a.stop = true;
   }
 
-  function loadRulesForm(a) {
+  function loadRulesForm(a, seq) {
+    setTabLoading("正在加载规则…");
     api("/api/accounts/" + encodeURIComponent(a.id) + "/config").then(function (cfg) {
+      if (seq !== tabLoadSeq || TAB !== "rules" || SEL !== a.id) return;
       formVer = cfg.version === undefined ? null : Number(cfg.version);
       RULES = JSON.parse(JSON.stringify((cfg.effective && cfg.effective.rules) || []));
       RULES.forEach(function (r) {
@@ -1600,6 +2481,9 @@
         "</div>" +
         '<div id="rules-msg" class="muted" style="margin-top:6px">共 ' + RULES.length + " 条规则，改动后点「保存规则」生效</div></div>" +
         '<div id="rules-list">' + RULES.map(ruleCard).join("") + "</div>";
+    }).catch(function (err) {
+      if (seq !== tabLoadSeq || TAB !== "rules" || SEL !== a.id) return;
+      tabLoadError("加载规则失败：" + err.message);
     });
   }
 
@@ -1807,9 +2691,10 @@
     return errs;
   }
 
-  function loadProfiles(a) {
+  function loadProfiles(a, seq) {
+    setTabLoading("正在加载方案…");
     api("/api/profiles").then(function (list) {
-      if (TAB !== "profiles" || SEL !== a.id) return;
+      if (seq !== tabLoadSeq || TAB !== "profiles" || SEL !== a.id) return;
       $("#tabbody").innerHTML =
         '<div class="card"><div class="rowline"><b>方案</b><span style="flex:1"></span>' +
         '<button data-act="new-profile">新建方案</button>' +
@@ -1840,12 +2725,16 @@
         reader.onload = function () {
           var json;
           try { json = JSON.parse(reader.result); } catch (e) { return toast("JSON 解析失败: " + e.message, true); }
-          api("/api/import", { method: "POST", body: { acct: a.id, json: json } })
+          var impBtn = document.querySelector('[data-act="import-profile"]');
+          return withBtnLoading(impBtn, api("/api/import", { method: "POST", body: { acct: a.id, json: json } }))
             .then(function () { toast("已导入为本地覆盖"); })
             .catch(function (e) { toast(e.message, true); });
         };
         reader.readAsText(f);
       });
+    }).catch(function (err) {
+      if (seq !== tabLoadSeq || TAB !== "profiles" || SEL !== a.id) return;
+      tabLoadError("加载方案失败：" + err.message);
     });
   }
 
@@ -1883,19 +2772,36 @@
     }).join("");
     box.scrollTop = box.scrollHeight;
   }
+  var logReqWho = null;
   function pollLogs() {
     var a = cur();
     $("#logacct").textContent = a ? accountTitle(a) : "";
     if (!a) return;
-    api("/api/log?acct=" + encodeURIComponent(a.id) + "&since=" + logSince)
+    if (logReqWho === a.id) return;
+    var who = a.id;
+    logReqWho = who;
+    api("/api/log?acct=" + encodeURIComponent(who) + "&since=" + logSince, { silent: true })
       .then(function (r) {
-        if (r.entries && r.entries.length) {
-          r.entries.forEach(function (e) { logBuf.push(e); });
-          logSince = r.next || logSince;
+        if (logReqWho === who) logReqWho = null;
+        var now = cur();
+        if (!now || now.id !== who) return;
+        var entries = (r && r.entries) || [];
+        if (entries.length) {
+          entries.forEach(function (e) { logBuf.push(e); });
+          logSince = (r && r.next) || logSince;
+        }
+        if (entries.length || !logsLoaded) {
+          logsLoaded = true;
           renderLogs();
         }
-      })
-      .catch(function () {});
+      }, function () {
+        if (logReqWho === who) logReqWho = null;
+        if (!logsLoaded) {
+          logsLoaded = true;
+          var box = $("#logs");
+          if (box) box.innerHTML = '<div class="loading-state error">日志加载失败</div>';
+        }
+      });
   }
 
   /* ---------------- 动作 ---------------- */
@@ -1911,6 +2817,9 @@
         localStorage.setItem("dybot.selected", SEL);
         logSince = 0;
         logBuf = [];
+        logsLoaded = false;
+        var lbox0 = $("#logs");
+        if (lbox0) lbox0.innerHTML = loadingHtml("正在加载日志…");
         renderAccounts();
         renderTab();
         pollLogs();
@@ -1922,10 +2831,38 @@
     var id = accEl ? accEl.getAttribute("data-id") : a && a.id;
 
     function run(p) {
-      return p.then(function () { return refresh(); }).catch(function (err) { toast(err.message, true); });
+      var trigger = btn && btn.tagName === "BUTTON" ? btn : null;
+      var busyId = accEl && accEl.classList.contains("acc") ? id : null;
+      if (busyId) {
+        BUSY_ACCT[busyId] = act;
+        renderAccounts();
+      }
+      setBtnLoading(trigger, true);
+      return Promise.resolve(p)
+        .then(function () { return refresh(); })
+        .catch(function (err) { toast(err.message, true); })
+        .then(function () {
+          if (busyId) delete BUSY_ACCT[busyId];
+          setBtnLoading(trigger, false);
+          if (busyId) renderAccounts();
+        });
     }
 
     switch (act) {
+      case "overlay-perm":
+        if (window.DyBotNative && typeof window.DyBotNative.requestOverlayPermission === "function") {
+          window.DyBotNative.requestOverlayPermission();
+        }
+        return;
+      case "overlay-guide":
+        if (window.DyBotNative && typeof window.DyBotNative.showOverlayGuide === "function") {
+          window.DyBotNative.showOverlayGuide();
+        } else if (window.DyBotNative && typeof window.DyBotNative.requestOverlayPermission === "function") {
+          window.DyBotNative.requestOverlayPermission();
+        }
+        return;
+      case "tab-retry":
+        return withBtnLoading(btn, refresh()).then(function () { renderTab(); }).catch(function (err) { toast(err.message, true); });
       case "start": case "stop": case "pause": case "resume": case "show": case "hide": case "restart": case "focus":
         if (!id) return toast("未选择账号", true);
         e.stopPropagation();
@@ -1978,7 +2915,7 @@
         if (!id) return;
         var acctPatch = collectAccount();
         if (!acctPatch.label) return toast("请填写备注", true);
-        if (!acctPatch.ser) return toast("请选择服务器", true);
+        if (!acctPatch.ser && !acctPatch.serverName) return toast("请填写服务器", true);
         return run(
           api("/api/accounts", { method: "POST", body: Object.assign({ id: id }, acctPatch) })
             .then(function () { toast("已保存"); if (TAB === "account") renderTab(); })
@@ -2019,6 +2956,7 @@
         if (!v || !box || !box._get) return;
         box._get().push(v);
         $("#route-new").selectedIndex = 0;
+        syncSelectControl($("#route-new"));
         box._draw();
         return;
       }
@@ -2092,11 +3030,10 @@
       }
       case "export-current": {
         if (!id) return toast("未选择账号", true);
-        api("/api/export?acct=" + encodeURIComponent(id)).then(function (cfg) {
+        return withBtnLoading(btn, api("/api/export?acct=" + encodeURIComponent(id))).then(function (cfg) {
           download("config-" + (a.label || id) + ".json", { farm: cfg.farm || {}, rules: cfg.rules || [], settings: cfg.settings || {} });
           toast("已导出挂机设置与规则");
         }).catch(function (err) { toast(err.message, true); });
-        return;
       }
       case "new-profile": {
         if (!id) return toast("未选择账号", true);
@@ -2123,10 +3060,11 @@
         );
       }
       case "export-profile":
-        api("/api/profiles/" + encodeURIComponent(btn.getAttribute("data-pid"))).then(function (p) {
-          download("profile-" + p.id + ".json", { farm: p.farm, rules: p.rules, settings: p.settings });
-        });
-        return;
+        return withBtnLoading(btn, api("/api/profiles/" + encodeURIComponent(btn.getAttribute("data-pid"))))
+          .then(function (p) {
+            download("profile-" + p.id + ".json", { farm: p.farm, rules: p.rules, settings: p.settings });
+          })
+          .catch(function (err) { toast(err.message, true); });
       case "del-profile": {
         var pid2 = btn.getAttribute("data-pid");
         if (!confirm("删除方案 " + pid2 + "？引用它的账号会回退到 default。")) return;
@@ -2174,9 +3112,18 @@
   });
 
   /* 普通字段即时更新，条件行在重绘或保存前同步。 */
+  var editUrlTimer = null;
   $("#tabbody").addEventListener("input", function (e) {
     var field = e.target.getAttribute("data-field");
     if (field && field !== "__type") applyRuleEdit(e.target);
+    if (e.target.id === "f-url") {
+      clearTimeout(editUrlTimer);
+      var url = e.target.value;
+      editUrlTimer = setTimeout(function () {
+        var sel = $("#f-server");
+        if (sel) applyUrlSerToSelect(sel, url);
+      }, 200);
+    }
   });
   $("#tabbody").addEventListener("change", function (e) {
     var el = e.target;
@@ -2192,35 +3139,35 @@
     var b = e.target.closest("[data-tab]");
     if (!b) return;
     TAB = b.getAttribute("data-tab");
-    Array.prototype.forEach.call($("#tabs").children, function (x) {
-      x.classList.toggle("on", x.getAttribute("data-tab") === TAB);
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-top-tab]"), function (x) {
-      x.classList.toggle("active", x.getAttribute("data-top-tab") === TAB);
-    });
     renderTab();
   });
 
-  document.addEventListener("click", function (e) {
-    var top = e.target.closest ? e.target.closest("[data-top-tab]") : null;
-    if (!top) return;
-    var tabButton = document.querySelector('#tabs [data-tab="' + top.getAttribute("data-top-tab") + '"]');
-    if (tabButton) tabButton.click();
+  var addUrlTimer = null;
+  $("#addform").addEventListener("input", function (e) {
+    if (!e.target || e.target.name !== "url") return;
+    clearTimeout(addUrlTimer);
+    var url = e.target.value;
+    addUrlTimer = setTimeout(function () {
+      applyUrlSerToSelect($("#add-server"), url);
+    }, 200);
   });
-
   $("#addform").addEventListener("submit", function (e) {
     e.preventDefault();
-    var f = new FormData(e.target);
+    var form = e.target;
+    var submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn && submitBtn.classList.contains("is-loading")) return;
+    setBtnLoading(submitBtn, true);
+    var f = new FormData(form);
     var serverSel = $("#add-server");
+    var serverSer = serverSel ? String(serverSel.value || "").trim() : "";
     var serverOpt = serverSel && serverSel.options[serverSel.selectedIndex];
-    var serverSer = serverOpt ? String(serverOpt.value || "").trim() : "";
     var serverName = serverOpt ? String(serverOpt.getAttribute("data-name") || "").trim() : "";
     var body = {
       url: String(f.get("url") || "").trim(),
-      serverName: serverName,
       headless: f.get("headless") === "on"
     };
     if (serverSer) body.ser = serverSer;
+    if (serverSer && serverName) body.serverName = serverName;
     api("/api/accounts", { method: "POST", body: body })
       .then(function (acc) {
         $("#dlg-add").close();
@@ -2230,7 +3177,8 @@
         return null;
       })
       .then(function () { toast("账号已添加"); return refresh(); })
-      .catch(function (err) { toast(err.message === "duplicate uid" ? "duplicate uid：该 uid 已存在" : err.message, true); });
+      .catch(function (err) { toast(err.message === "duplicate uid" ? "duplicate uid：该 uid 已存在" : err.message, true); })
+      .then(function () { setBtnLoading(submitBtn, false); });
   });
   $("#dlg-profile").addEventListener("close", function () { PROFILE_DLG = null; });
   $("#profileform").addEventListener("submit", function (e) {
@@ -2243,7 +3191,8 @@
     var description = String(form.elements.description.value || "").trim();
     var acctPath = "/api/accounts/" + encodeURIComponent(ctx.acct);
     var submitBtn = form.querySelector("button[type='submit']");
-    if (submitBtn) submitBtn.disabled = true;
+    if (submitBtn && submitBtn.classList.contains("is-loading")) return;
+    setBtnLoading(submitBtn, true);
     api(acctPath + "/snapshot", { method: "POST", body: { name: name, description: description } })
       .then(function (prof) {
         return api(acctPath + "/apply-profile", { method: "POST", body: { profileId: prof.id } }).then(function () { return prof; });
@@ -2254,28 +3203,82 @@
         return refresh().catch(function () {}).then(function () { renderTab(); });
       })
       .catch(function (err) { toast(err.message, true); })
-      .then(function () { if (submitBtn) submitBtn.disabled = false; });
+      .then(function () { setBtnLoading(submitBtn, false); });
   });
 
   /* ---------------- 主循环 ---------------- */
   function refresh() {
-    return api("/api/accounts").then(function (list) {
+    return api("/api/accounts", { silent: true }).then(function (list) {
+      var prevSEL = SEL;
+      var prevCount = ACCTS.length;
       ACCTS = list;
+      if (SEL && !list.some(function (x) { return x.id === SEL; })) SEL = null;
       if (!SEL && list.length) {
         SEL = list[0].id;
         localStorage.setItem("dybot.selected", SEL);
       }
+      if (!SEL) localStorage.removeItem("dybot.selected");
+      if (prevSEL !== SEL) {
+        logSince = 0;
+        logBuf = [];
+        logsLoaded = false;
+        var lbox = $("#logs");
+        if (lbox) lbox.innerHTML = loadingHtml("正在加载日志…");
+      }
       renderAccounts();
       renderSummary();
-      if (TAB === "status") renderTab();
+      if (!list.length) {
+        logSince = 0;
+        logBuf = [];
+        logsLoaded = true;
+        renderLogs();
+        $("#logacct").textContent = "";
+        INSPECTOR_CFG = { id: null, version: null, config: null, loading: false };
+        FORM_FARM = null;
+        ACCOUNT_RAW = null;
+        renderTab();
+        return;
+      }
+      if (TAB === "status" || prevSEL !== SEL || prevCount !== list.length) renderTab();
+      if (prevSEL !== SEL) pollLogs();
     });
   }
+  /* 安卓：后台悬浮窗权限状态与入口（桌面端保持隐藏） */
+  function syncOverlayPermission() {
+    var native = window.DyBotNative;
+    if (!native || typeof native.overlayStatus !== "function") {
+      document.body.classList.remove("android-overlay-pending");
+      return;
+    }
+    var info = null;
+    try { info = JSON.parse(native.overlayStatus()); } catch (e) { info = null; }
+    var granted = !!(info && info.granted);
+    document.body.classList.toggle("android-overlay-pending", !granted);
+    var btn = $("#overlay-perm");
+    if (!btn) return;
+    btn.style.display = "inline-flex";
+    btn.classList.toggle("is-on", granted);
+    btn.textContent = granted ? "悬浮窗 ✓" : "悬浮窗";
+    btn.title = granted ? "后台悬浮窗已开启，最小化后自动显示" : "未开启悬浮窗权限，点击按引导开启";
+    btn.setAttribute("aria-label", btn.title);
+  }
+  window.__dyOverlayStatus = syncOverlayPermission;
+  syncOverlayPermission();
+
+  $("#summary").textContent = "正在连接控制台…";
+  $("#acclist").innerHTML = loadingHtml("正在加载账号…");
+  $("#logs").innerHTML = loadingHtml("正在加载日志…");
+  setTabLoading("正在连接控制台…");
   timer = setInterval(function () {
     refresh().catch(function () {});
     pollLogs();
   }, 1000);
-  refresh().catch(function (e) { toast("连接控制中枢失败: " + e.message, true); });
-  pollLogs();
+  refresh().then(function () { pollLogs(); }).catch(function (e) {
+    $("#summary").textContent = "连接失败";
+    $("#acclist").innerHTML = '<div class="loading-state error"><span>连接控制台失败：' + esc(e.message) + "</span></div>";
+    tabLoadError("连接控制台失败：" + e.message);
+    toast("连接控制台失败: " + e.message, true);
+  });
 
   /* 移动端/平板：账号、控制台、日志三视图切换（只控制显示，不影响原有逻辑） */
   function setMView(v) {

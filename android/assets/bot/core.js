@@ -382,6 +382,69 @@
     var m = coordModeMemo || settings.coordMode || "auto";
     return m === "render" || m === "local" ? m : "auto";
   }
+  function isMobileTouch() {
+    try {
+      var cap = window.egret && window.egret.Capabilities;
+      if (cap) {
+        if (typeof cap.isMobile === "boolean") return cap.isMobile;
+        if (typeof cap.$isMobile === "boolean") return cap.$isMobile;
+      }
+    } catch (e) {}
+    var ua = typeof navigator !== "undefined" && navigator.userAgent ? String(navigator.userAgent).toLowerCase() : "";
+    return ua.indexOf("android") >= 0 || ua.indexOf("mobile") >= 0;
+  }
+  function makeTouch(cv, cx, cy) {
+    var ox = (typeof window.pageXOffset === "number" && window.pageXOffset) || 0;
+    var oy = (typeof window.pageYOffset === "number" && window.pageYOffset) || 0;
+    var init = {
+      identifier: 1,
+      target: cv,
+      clientX: cx,
+      clientY: cy,
+      pageX: cx + ox,
+      pageY: cy + oy,
+      screenX: cx,
+      screenY: cy,
+      radiusX: 1,
+      radiusY: 1,
+      rotationAngle: 0,
+      force: 1
+    };
+    if (typeof Touch === "function") {
+      try { return new Touch(init); } catch (e) {}
+    }
+    return init;
+  }
+  /* 移动端 Egret 只监听 touchstart/touchend（不注册鼠标监听），合成鼠标事件无效 */
+  function dispatchTap(cv, cx, cy) {
+    var touch = makeTouch(cv, cx, cy);
+    function fire(type, active) {
+      var list = active ? [touch] : [];
+      var ev = null;
+      if (typeof TouchEvent === "function") {
+        try {
+          ev = new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            touches: list,
+            targetTouches: list,
+            changedTouches: [touch]
+          });
+        } catch (e) { ev = null; }
+      }
+      if (!ev) {
+        ev = document.createEvent("Event");
+        ev.initEvent(type, true, true);
+        ev.touches = list;
+        ev.targetTouches = list;
+        ev.changedTouches = [touch];
+      }
+      cv.dispatchEvent(ev);
+    }
+    fire("touchstart", true);
+    fire("touchend", false);
+  }
   function dispatchClick(stageX, stageY) {
     var cv = canvasEl();
     var st = stage();
@@ -402,6 +465,10 @@
       cy = r.top + stageY * sy;
     }
     if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return false;
+    if (isMobileTouch()) {
+      dispatchTap(cv, cx, cy);
+      return true;
+    }
     var types = ["mouseover", "mousemove", "mousedown", "mouseup"];
     for (var i = 0; i < types.length; i++) {
       var type = types[i];

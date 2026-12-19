@@ -45,9 +45,11 @@ mirror 让浏览器只加载 `http://127.0.0.1:<port>`，资源由 Node 回源�
 添加账号只填一条链接：`http://dy.dygame.net/h5/?uid=<uid>&pwd=<密码>&ser=ser21`。
 `ser` 可省略（默认 ser21），备注名自动取服务器名（ser21 → 天秤区）；也认 `_uid/_pwd/_ser`、`u/p/s`、`user/pass` 等参数名。
 链接里缺 uid 或 pwd 会直接报错。
+区服下拉框固定写死游戏通行证里列出的 12 个服务器（天秤、处女、狮子、巨蟹、双子、金牛、双鱼、白羊、中土、轮回、天启、永恒），不再从区服表或通行证页面获取；粘贴游戏链接时会按 `ser` 自动选中对应项。
 
 同一 `uid` 只能添加一个账号（服务端会互踢），重复添加返回 `duplicate uid`。
 默认账号 `acc1` 是关停状态，点「启动」即开始挂机。
+新添加的账号默认所有选项都不勾选（添加弹窗的选项、挂机/战斗/拾取/药品/规则开关全部关闭），需要手动勾选开启；删除最后一个账号后控制台显示空白页。
 
 ## 配置界面（全部可视化，无需改 JSON）
 
@@ -156,10 +158,12 @@ mirror 让浏览器只加载 `http://127.0.0.1:<port>`，资源由 Node 回源�
 ```
 android/
   AndroidManifest.xml
-  java/local/dybot/MainActivity.java   宿主：仪表盘 WebView + 每账号一个游戏 WebView + JS 桥
-  assets/hub.js                        安卓版 hub（localStorage 存储，接口与桌面 hub.js 一致）
-  assets/bridge.js                     游戏页传输层：fetch('/api/...') → 原生桥 → 仪表盘里的 hub
-  build.mjs                            打包脚本（aapt2 + javac + d8 + zipalign + apksigner，不用 Gradle）
+  java/local/dybot/MainActivity.java       宿主：仪表盘 WebView + 每账号一个游戏 WebView + JS 桥
+  java/local/dybot/BotService.java         前台服务：后台保活通知 + PARTIAL_WAKE_LOCK
+  java/local/dybot/OverlayController.java  最小化后的系统悬浮框（可拖动、收起/展开）
+  assets/hub.js                            安卓版 hub（localStorage 存储，接口与桌面 hub.js 一致）
+  assets/bridge.js                         游戏页传输层：fetch('/api/...') → 原生桥 → 仪表盘里的 hub
+  build.mjs                                打包脚本（aapt2 + javac + d8 + zipalign + apksigner，不用 Gradle）
   dist/HellGateBot-android.apk
 ```
 
@@ -169,6 +173,16 @@ android/
 - 每个运行中的账号一个 WebView，直接打开 `http://dy.dygame.net/h5/index.html?_uid=..&_pwd=..&_ser=..`；`onPageFinished` 后注入 `bridge.js` + `bot/parse.js` + `bot/core.js`（页面刷新会自动重注入）。
 - 机器人调 `/api/*` → `bridge.js` → `DyBotHostInput.rpc` → 原生转发到仪表盘 WebView 的 `__hubRpc` → `assets/hub.js` 处理 → 原路返回。
 - 仪表盘的启动/停止/显示/隐藏/重开 → `DyBotNative.*` → 宿主创建/销毁/切换 WebView。
+
+**后台运行与悬浮框**
+
+- 首次打开会提示开启「显示在其他应用上层」权限；也可在仪表盘顶部「悬浮窗」按钮查看/重新开启。
+- 把应用最小化/切到后台时，系统悬浮框自动出现：收起状态显示「运行数/总数」和当前房间；点击框体展开，显示每个账号的状态、当前房间、目标/弹层、血蓝百分比、拾取数和最近一条日志；右上「收起」可折叠，底部「打开应用」回到仪表盘。
+- 悬浮框可拖动，位置和展开状态会记住；展开最多显示 4 个账号（优先显示运行中/暂停中的），其余打开应用查看。
+- 有账号运行期间前台服务常驻通知并持有 `PARTIAL_WAKE_LOCK`，保持 WebView 定时器在后台/息屏继续执行；最后一个账号停止或退出应用时自动停止服务并释放唤醒锁。
+- Android 13+ 首次启动账号时会申请通知权限（用于显示前台服务通知）。部分国产 ROM 还需在系统设置里允许应用自启动/后台运行/忽略电池优化，否则系统仍可能杀掉进程。
+- 未授权时仪表盘持续显示授权横幅；点击「去开启」先查看授权步骤，再打开系统权限页。返回后自动检测授权结果，未成功会再次提示并提供重试/应用详情入口。
+- 授权说明列出原生 Android、Pixel、小米/Redmi、华为/荣耀、OPPO/一加/realme、vivo/iQOO 的常见设置路径；横幅可随时重新打开引导。不同系统版本菜单名称可能略有差异。
 
 **构建**
 
@@ -182,7 +196,7 @@ npm run dist:android     # 需要 JDK 17 + Android SDK（build-tools 34 / platfo
 
 **限制**
 
-- 没有前台服务：需要保持 App 在前台、屏幕常亮（已加 `FLAG_KEEP_SCREEN_ON`），锁屏或切后台系统可能暂停 WebView 定时器。
+- 后台运行依赖前台服务 + 唤醒锁 + 悬浮窗权限；Android 13+ 未授予通知权限时，服务仍在运行但通知栏不显示常驻通知。
 - 多账号同时跑时只有一个游戏画面显示，其余 WebView 在后台继续执行。
 - 只在 `aapt2` + `apksigner` 层面验证（签名、清单、打包内容、hub 逻辑单测），未在真机/模拟器上跑过——这台机器没有 Android 设备。
 

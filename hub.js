@@ -241,6 +241,23 @@ function startHub(opts) {
     });
     profilesDirty = true;
   }
+  /* 新账号默认所有勾选项都不勾选：挂机/战斗/拾取/药品/规则全部关闭 */
+  function offAccountOverrides() {
+    const defProfile = profiles.find((p) => p.id === "default");
+    const srcRules = clone((defProfile && defProfile.rules) || defaults.rules || []);
+    return {
+      farm: {
+        enabled: false,
+        fight: false,
+        skipElite: false,
+        pickup: false,
+        pickupBooks: false,
+        pickupGems: false,
+        potions: { hp: { enabled: false }, mp: { enabled: false } }
+      },
+      rules: (Array.isArray(srcRules) ? srcRules : []).map((r) => (isObj(r) ? { ...r, enabled: false } : r))
+    };
+  }
   if (!accounts) {
     accounts = [
       {
@@ -252,7 +269,7 @@ function startHub(opts) {
         enabled: false,
         headless: true,
         profileId: "default",
-        overrides: {}
+        overrides: offAccountOverrides()
       }
     ];
     accountsDirty = true;
@@ -410,10 +427,17 @@ function startHub(opts) {
     const cached = loadJsonSync(cacheFile, null);
     if (cached) serverCfg = cached;
   }
+  function canonSer(v) {
+    const s = isStr(v) ? String(v).trim() : "";
+    return /^ser\d+$/i.test(s) ? s.toLowerCase() : s;
+  }
   function serValid(ser) {
     if (!isStr(ser)) return false;
+    const s = canonSer(ser);
+    /* 区服表之外的新服/通行证区服也能保存，不再写死 serverCfg 里的那几项 */
+    if (/^ser\d+$/i.test(s)) return true;
     if (!serverCfg) return true; // 拿不到服务器表时不阻断（日志提示）
-    return Object.prototype.hasOwnProperty.call(serverCfg, ser);
+    return Object.prototype.hasOwnProperty.call(serverCfg, s);
   }
 
   /* ---------- 账号输出 ---------- */
@@ -498,7 +522,7 @@ function startHub(opts) {
       if (!r.ok) return null;
       const txt = await r.text();
       const links = passportLinks(txt, target);
-      const wanted = String(serverName || "").trim().replace(/(服务器|区服|区)$/g, "").replace(/[\s【】\[\]]/g, "");
+      const wanted = String(serverName || "").trim().replace(/地狱之门/g, "").replace(/(服务器|区服|区)$/g, "").replace(/[\s【】\[\]]/g, "");
       const link = wanted
         ? links.find((x) => x.label.replace(/地狱之门/g, "").replace(/(服务器|区服|区)$/g, "").replace(/[\s【】\[\]]/g, "").includes(wanted))
         : links[0];
@@ -533,11 +557,14 @@ function startHub(opts) {
   function normServer(s) {
     return String(s || "").replace(/地狱之门/g, "").replace(/(服务器|区服|区)$/g, "").replace(/[\s【】\[\]]/g, "").toLowerCase();
   }
-  /* 接受区服名(如 天秤区)或区服代号(如 ser21) */
+  /* 接受区服名(如 天秤区)、区服代号(如 ser21)或界面显示格式(天秤区 (ser21)) */
   function resolveSerInput(raw) {
     const text = String(raw || "").trim();
     if (!text) return "";
-    if (serValid(text)) return text;
+    const shown = /^(.*?)\s*[（(]\s*(ser\d+)\s*[）)]\s*$/i.exec(text);
+    if (shown) return shown[2].toLowerCase();
+    if (/^ser\d+$/i.test(text)) return text.toLowerCase();
+    if (serverCfg && Object.prototype.hasOwnProperty.call(serverCfg, text)) return text;
     const want = normServer(text);
     if (!want || !serverCfg) return "";
     for (const [ser, info] of Object.entries(serverCfg)) {
@@ -704,7 +731,12 @@ function startHub(opts) {
         }
         if (body.serverName !== undefined || body.ser !== undefined) {
           if (!serverCfg) await loadServerCfg();
-          const ser = resolveSerInput(isStr(body.serverName) ? body.serverName : body.ser);
+          const rawServer = isStr(body.ser) ? body.ser : body.serverName;
+          let ser = resolveSerInput(rawServer);
+          if (!ser && isStr(body.serverName) && isStr(next.url) && /(action=passport|cardh?\.php)/i.test(next.url)) {
+            const pass = await resolvePassportLink(next.url, body.serverName);
+            if (pass && pass.ser) ser = canonSer(pass.ser);
+          }
           if (!ser) return send(res, 400, { error: "unknown server" });
           next.ser = ser;
         }
@@ -736,13 +768,15 @@ function startHub(opts) {
         const useSer = pass ? pass.ser : u.ser;
         if (!body.uid && useUid) body.uid = useUid;
         if (!body.pwd && usePwd) body.pwd = usePwd;
-        if (pass && pass.ser) body.ser = pass.ser;
-        else if (!body.ser && useSer) body.ser = useSer;
+        if (pass && pass.ser) body.ser = canonSer(pass.ser);
+        else if (!body.ser && useSer) body.ser = resolveSerInput(useSer) || canonSer(useSer);
       }
       if (!body.ser && isStr(body.serverName)) {
         const ser = resolveSerInput(body.serverName);
-        if (ser) body.ser = ser;
+        if (!ser) return send(res, 400, { error: "unknown server" });
+        body.ser = ser;
       }
+      if (body.ser) body.ser = canonSer(body.ser);
       if (!body.ser) body.ser = "ser21"; /* 没写服务器时给默认区，游戏才肯开门 */
       if (!body.label) body.label = serName(body.ser) || (body.uid ? "账号 " + String(body.uid).slice(-4) : "账号");
       const err = validateAccountInput(body);
@@ -752,7 +786,7 @@ function startHub(opts) {
       }
       const rec = {
         id: newId("acc_"),
-        overrides: {},
+        overrides: offAccountOverrides(),
         enabled: false,
         headless: true,
         profileId: "default"

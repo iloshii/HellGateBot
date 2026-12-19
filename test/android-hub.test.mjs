@@ -110,6 +110,114 @@ test("安卓 hub：初始化、建账号、配置版本、启动下发凭据", a
   assert.deepEqual(calls.slice(lifeCalls).map(([action]) => action), ["stopGame", "startGame", "stopGame"]);
 });
 
+test("安卓悬浮框：状态快照汇总运行/暂停/启动数据与账号详情", async () => {
+  const store = new Map();
+  const { w, rpc } = makeGameHub(store);
+  await w.__hubReady;
+  const other = await w.__hubApi("/api/accounts", { method: "POST", body: { label: "小号" } });
+
+  w.__hubStatus("acc1", "running");
+  w.__hubStatus(other.id, "starting");
+  await rpc("acc1", "POST", "/api/state", {
+    room: "石牢八",
+    battle: { enemyName: "毒狼", selfHp: 40, selfMaxHp: 100, selfMp: 15, selfMaxMp: 60 },
+    stats: { hp: 90, hpMax: 100, mp: 30, mpMax: 60 },
+    run: true,
+    pickups: [{ t: 1, name: "光明之印碎片" }]
+  });
+  await rpc("acc1", "POST", "/api/log", [{ level: "info", msg: "点击怪物" }]);
+
+  let data = JSON.parse(w.__hubOverlayData());
+  assert.equal(data.total, 2);
+  assert.equal(data.running, 1);
+  assert.equal(data.starting, 1);
+  assert.equal(data.accounts[0].room, "石牢八");
+  assert.equal(data.accounts[0].enemy, "毒狼");
+  assert.equal(data.accounts[0].hp, 40);
+  assert.equal(data.accounts[0].mp, 15);
+  assert.equal(data.accounts[0].statusText, "运行中");
+  assert.equal(data.accounts[0].pickups, 1);
+  assert.equal(data.accounts[0].log, "点击怪物");
+
+  await rpc("acc1", "POST", "/api/state", {
+    room: "广场",
+    stats: { hp: 70, hpMax: 100, mp: 20, mpMax: 50 },
+    run: true
+  });
+  data = JSON.parse(w.__hubOverlayData());
+  assert.equal(data.accounts[0].hp, 70);
+  assert.equal(data.accounts[0].mp, 20);
+
+  await w.__hubApi("/api/accounts/acc1/control", { method: "POST", body: { action: "pause" } });
+  data = JSON.parse(w.__hubOverlayData());
+  assert.equal(data.running, 0);
+  assert.equal(data.paused, 1);
+  assert.equal(data.accounts[0].paused, true);
+  assert.equal(data.accounts[0].statusText, "已暂停");
+
+  w.__hubStatus("acc1", "stopped");
+  w.__hubStatus(other.id, "error");
+  data = JSON.parse(w.__hubOverlayData());
+  assert.equal(data.running, 0);
+  assert.equal(data.paused, 0);
+  assert.equal(data.stopped, 1);
+  assert.equal(data.error, 1);
+
+  await w.__hubApi("/api/accounts/acc1", { method: "DELETE" });
+  await w.__hubApi(`/api/accounts/${other.id}`, { method: "DELETE" });
+  data = JSON.parse(w.__hubOverlayData());
+  assert.equal(data.total, 0);
+  assert.deepEqual(data.accounts, []);
+});
+
+test("安卓 hub：新账号默认配置所有勾选项都关闭", async () => {
+  const native = {
+    startGame: () => {}, stopGame: () => {}, hideAll: () => {}, showGame: () => {}, hubReply: () => {},
+    serverCfg: () => JSON.stringify({ ser21: { name: "天秤区" } })
+  };
+  const w = makeHub(native);
+  await w.__hubReady;
+  const created = await w.__hubApi("/api/accounts", { method: "POST", body: { ser: "ser21" } });
+  const cfg = await w.__hubApi(`/api/accounts/${created.id}/config`);
+  const farm = cfg.effective.farm;
+  for (const k of ["enabled", "fight", "skipElite", "pickup", "pickupBooks", "pickupGems"]) {
+    assert.equal(farm[k], false, k);
+  }
+  assert.equal(farm.potions.hp.enabled, false);
+  assert.equal(farm.potions.mp.enabled, false);
+  assert.ok(cfg.effective.rules.length > 0);
+  assert.ok(cfg.effective.rules.every((r) => r.enabled === false));
+});
+
+test("安卓 hub：区服不限于 serverCfg，支持手动 ser 与通行证区服", async () => {
+  const native = {
+    startGame: () => {}, stopGame: () => {}, hideAll: () => {}, showGame: () => {}, hubReply: () => {},
+    serverCfg: () => JSON.stringify({ ser21: { name: "天秤区" } }),
+    resolvePassport: (req) => {
+      const r = JSON.parse(req);
+      if (r.serverName === "新服") return JSON.stringify({ uid: "U7", pwd: "P7", ser: "ser30" });
+      return null;
+    }
+  };
+  const w = makeHub(native);
+  await w.__hubReady;
+  const added = await w.__hubApi("/api/accounts", { method: "POST", body: { ser: "SER99" } });
+  assert.equal(added.ser, "ser99");
+  await assert.rejects(
+    () => w.__hubApi("/api/accounts", { method: "POST", body: { serverName: "不存在区" } }),
+    /unknown server/
+  );
+  const edited = await w.__hubApi("/api/accounts", { method: "POST", body: { id: added.id, serverName: "ser98" } });
+  assert.equal(edited.ser, "ser98");
+  const passport = await w.__hubApi("/api/accounts", {
+    method: "POST",
+    body: { url: "http://dy.dygame.net/cardh.php?name=u&pwd=p", serverName: "新服" }
+  });
+  assert.equal(passport.ser, "ser30");
+  const moved = await w.__hubApi("/api/accounts", { method: "POST", body: { id: passport.id, serverName: "新服" } });
+  assert.equal(moved.ser, "ser30");
+});
+
 test("安卓 hub：账号设置只更新备注/地址/服务器并保留凭据", async () => {
   const native = {
     startGame: () => {}, stopGame: () => {}, hideAll: () => {}, showGame: () => {}, hubReply: () => {},

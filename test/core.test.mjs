@@ -9,11 +9,12 @@ import DYParse from "../bot/parse.js";
 const core = new Script(readFileSync(new URL("../bot/core.js", import.meta.url), "utf8"));
 const rect = { left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500 };
 
-async function setup({ farm = {}, rules = [], run = true } = {}) {
+async function setup({ farm = {}, rules = [], run = true, mobile = false, touchApi = true } = {}) {
   let now = 100_000;
   const timers = [];
   const intervals = [];
   const clicks = [];
+  const dispatched = [];
   const onClick = new Map();
   const events = new Map();
   const messages = [];
@@ -23,15 +24,19 @@ async function setup({ farm = {}, rules = [], run = true } = {}) {
   const canvas = {
     getBoundingClientRect: () => rect,
     dispatchEvent(event) {
-      if (event.type !== "mouseup") return;
-      const node = stage.$children[(event.clientY - 85) / 25];
+      dispatched.push(event.type);
+      let y;
+      if (event.type === "mouseup") y = event.clientY;
+      else if (event.type === "touchend") y = event.changedTouches[0].pageY;
+      else return;
+      const node = stage.$children[(y - 85) / 25];
       clicks.push(node.text);
       onClick.get(node.text)?.();
     }
   };
   const context = {
     DYParse, DYDungeon,
-    egret: { MainContext: { instance: { stage } } },
+    egret: { MainContext: { instance: { stage } }, Capabilities: { isMobile: mobile } },
     location: { origin: "http://localhost" },
     localStorage: { getItem: () => null, setItem() {} },
     Date: class extends Date { static now() { return now; } },
@@ -49,7 +54,10 @@ async function setup({ farm = {}, rules = [], run = true } = {}) {
           addEventListener: (type, fn) => events.set(id + type, fn)
         })
       }),
-      addEventListener() {}
+      addEventListener() {},
+      createEvent: () => ({
+        initEvent(type, bubbles, cancelable) { this.type = type; this.bubbles = bubbles; this.cancelable = cancelable; }
+      })
     },
     DyBotHost: { async api(_account, path, opts) {
       if (path === "/api/config") {
@@ -64,6 +72,10 @@ async function setup({ farm = {}, rules = [], run = true } = {}) {
       return { ok: true };
     } }
   };
+  if (mobile && touchApi) {
+    context.Touch = class { constructor(opts) { Object.assign(this, opts); } };
+    context.TouchEvent = class { constructor(type, opts) { Object.assign(this, opts, { type }); } };
+  }
   context.window = context;
   core.runInNewContext(context);
   await setImmediate();
@@ -89,13 +101,29 @@ async function setup({ farm = {}, rules = [], run = true } = {}) {
     await pending;
   }
   return {
-    clicks, onClick, control, messages, scene, schedule, tick,
+    clicks, dispatched, onClick, control, messages, scene, schedule, tick,
     state: () => context.__dybot.state(),
     poll: intervals[0], flush: intervals[1],
     toggle: async () => { events.get("#dybot-toggleclick")(); await setImmediate(); },
     pause: context.__dybot.pause
   };
 }
+
+test("安卓移动端用触摸事件点击画布", async () => {
+  const h = await setup({ mobile: true, rules: [{ when: { has: ["等待"] }, then: [{ click: "下一步" }] }] });
+  h.scene("等待", ["下一步"]);
+  await h.tick();
+  assert.deepEqual(h.clicks, ["下一步"]);
+  assert.deepEqual(h.dispatched, ["touchstart", "touchend"]);
+});
+
+test("安卓无 TouchEvent 构造器时回退到 Event 派发触摸", async () => {
+  const h = await setup({ mobile: true, touchApi: false, rules: [{ when: { has: ["等待"] }, then: [{ click: "下一步" }] }] });
+  h.scene("等待", ["下一步"]);
+  await h.tick();
+  assert.deepEqual(h.clicks, ["下一步"]);
+  assert.deepEqual(h.dispatched, ["touchstart", "touchend"]);
+});
 
 test("暂停期间的动作链被取消，显式继续可清除自动暂停", async () => {
   const h = await setup({ rules: [

@@ -101,6 +101,25 @@
     for (var i = 0; i < profiles.length; i++) if (profiles[i].id === id) return profiles[i];
     return profiles[0] || null;
   }
+  /* 新账号默认所有勾选项都不勾选：挂机/战斗/拾取/药品/规则全部关闭 */
+  function offAccountOverrides() {
+    var p = profileOf("default") || {};
+    var srcRules = Array.isArray(p.rules) ? p.rules : (defaultRules || []);
+    return {
+      farm: {
+        enabled: false,
+        fight: false,
+        skipElite: false,
+        pickup: false,
+        pickupBooks: false,
+        pickupGems: false,
+        potions: { hp: { enabled: false }, mp: { enabled: false } }
+      },
+      rules: (Array.isArray(srcRules) ? srcRules : []).map(function (r) {
+        return isObj(r) ? Object.assign({}, clone(r), { enabled: false }) : r;
+      })
+    };
+  }
   function accountById(id) {
     for (var i = 0; i < accounts.length; i++) if (accounts[i].id === id) return accounts[i];
     return null;
@@ -196,10 +215,17 @@
       return cfg && cfg[ser] && cfg[ser].name ? String(cfg[ser].name) : "";
     } catch (e) { return ""; }
   }
+  function canonSer(v) {
+    var s = isStr(v) ? String(v).trim() : "";
+    return /^ser\d+$/i.test(s) ? s.toLowerCase() : s;
+  }
   function serValid(ser) {
+    if (!isStr(ser)) return false;
+    var s = canonSer(ser);
+    if (/^ser\d+$/i.test(s)) return true;
     var raw = native("serverCfg");
     if (!raw) return true;
-    try { return Object.prototype.hasOwnProperty.call(JSON.parse(raw), ser); } catch (e) { return true; }
+    try { return Object.prototype.hasOwnProperty.call(JSON.parse(raw), s); } catch (e) { return true; }
   }
   function normServer(s) {
     return String(s || "").replace(/地狱之门/g, "").replace(/(服务器|区服|区)$/g, "").replace(/[\s【】\[\]]/g, "").toLowerCase();
@@ -207,10 +233,13 @@
   function resolveSerInput(raw) {
     var text = String(raw || "").trim();
     if (!text) return "";
+    var shown = /^(.*?)\s*[（(]\s*(ser\d+)\s*[）)]\s*$/i.exec(text);
+    if (shown) return shown[2].toLowerCase();
+    if (/^ser\d+$/i.test(text)) return text.toLowerCase();
     var cfgRaw = native("serverCfg");
-    if (!cfgRaw) return /^ser\d+$/.test(text) ? text : "";
+    if (!cfgRaw) return "";
     var cfg;
-    try { cfg = JSON.parse(cfgRaw); } catch (e) { return /^ser\d+$/.test(text) ? text : ""; }
+    try { cfg = JSON.parse(cfgRaw); } catch (e) { return ""; }
     if (Object.prototype.hasOwnProperty.call(cfg, text)) return text;
     var want = normServer(text);
     if (!want) return "";
@@ -304,7 +333,16 @@
           else delete nextAcc.url;
         }
         if (body.serverName !== undefined || body.ser !== undefined) {
-          var nextSer = resolveSerInput(body.serverName !== undefined ? body.serverName : body.ser);
+          var rawServer = isStr(body.ser) ? body.ser : body.serverName;
+          var nextSer = resolveSerInput(rawServer);
+          var passportUrl = isStr(body.url) ? String(body.url).trim() : (isStr(nextAcc.url) ? nextAcc.url : "");
+          if (!nextSer && isStr(body.serverName) && /(action=passport|cardh?\.php)/i.test(passportUrl)) {
+            var resRaw = native("resolvePassport", JSON.stringify({ url: passportUrl, serverName: body.serverName }));
+            try {
+              var resObj = resRaw ? JSON.parse(resRaw) : null;
+              if (resObj && resObj.ser) nextSer = canonSer(resObj.ser);
+            } catch (e) {}
+          }
           if (!nextSer) return err(400, "unknown server");
           nextAcc.ser = nextSer;
         }
@@ -327,20 +365,22 @@
         if (!body.label && pu.label) body.label = pu.label;
         if (!body.uid && pu.uid) body.uid = pu.uid;
         if (!body.pwd && pu.pwd) body.pwd = pu.pwd;
-        if (!body.ser && pu.ser) body.ser = pu.ser;
+        if (!body.ser && pu.ser) body.ser = resolveSerInput(pu.ser) || canonSer(pu.ser);
       }
       if (isStr(body.url) && /(action=passport|cardh?\.php)/i.test(body.url)) {
         var resolvedRaw = native("resolvePassport", JSON.stringify({ url: body.url, serverName: body.serverName || "" }));
         try {
           var resolved = resolvedRaw ? JSON.parse(resolvedRaw) : null;
-          if (resolved) { body.uid = resolved.uid; body.pwd = resolved.pwd; body.ser = resolved.ser; }
+          if (resolved) { body.uid = resolved.uid; body.pwd = resolved.pwd; body.ser = canonSer(resolved.ser); }
           else if (body.serverName) return err(400, "server not found in passport page");
         } catch (e) {}
       }
       if (!body.ser && isStr(body.serverName)) {
         var serByNm = resolveSerInput(body.serverName);
-        if (serByNm) body.ser = serByNm;
+        if (!serByNm) return err(400, "unknown server");
+        body.ser = serByNm;
       }
+      if (body.ser) body.ser = canonSer(body.ser);
       if (!body.ser) body.ser = "ser21";
       if (!body.label) body.label = serName(body.ser) || (body.uid ? "账号 " + String(body.uid).slice(-4) : "账号");
       if (!isStr(body.label)) return err(400, "label required");
@@ -352,7 +392,7 @@
         if (dup) return err(400, "duplicate uid");
       }
       var rec = {
-        id: newId("acc_"), overrides: {}, enabled: false, headless: true, profileId: "default", run: true
+        id: newId("acc_"), overrides: offAccountOverrides(), enabled: false, headless: true, profileId: "default", run: true
       };
       rec.label = String(body.label).trim();
       rec.uid = bodyUid;
@@ -609,6 +649,71 @@
     if (status === "running") states[acct].lastSeen = Date.now();
   };
 
+  /* 后台悬浮框 / 前台服务通知使用的状态快照（每 1 秒由原生层读取） */
+  function overlayStatusText(status, paused) {
+    if (status === "running") return paused ? "已暂停" : "运行中";
+    if (status === "starting") return "启动中";
+    if (status === "error") return "异常";
+    if (status === "stopped") return "已停止";
+    return status || "已停止";
+  }
+  function overlaySummary() {
+    var rows = accounts.map(function (a) {
+      var rec = states[a.id] || {};
+      var st = rec.state || {};
+      var b = st.battle || {};
+      var stats = st.stats || {};
+      var stStatus = status(a.id);
+      var paused = a.run === false || (stStatus === "running" && st.run === false);
+      var hasBattleHp = b.selfHp !== null && b.selfHp !== undefined && isFinite(b.selfHp);
+      var hp = hasBattleHp ? b.selfHp : (stats.hp !== null && stats.hp !== undefined && isFinite(stats.hp) ? stats.hp : null);
+      var hpMax = hasBattleHp && b.selfMaxHp ? b.selfMaxHp : stats.hpMax;
+      var hasBattleMp = b.selfMp !== null && b.selfMp !== undefined && isFinite(b.selfMp);
+      var mp = hasBattleMp ? b.selfMp : (stats.mp !== null && stats.mp !== undefined && isFinite(stats.mp) ? stats.mp : null);
+      var mpMax = hasBattleMp && b.selfMaxMp ? b.selfMaxMp : stats.mpMax;
+      var pick = picked[a.id];
+      var pickupTotal = 0;
+      if (pick && pick.counts) {
+        Object.keys(pick.counts).forEach(function (k) { pickupTotal += num(pick.counts[k], 0); });
+      }
+      var lg = logs[a.id];
+      var lastLog = lg && lg.length ? String(lg[lg.length - 1].msg || "") : "";
+      if (lastLog.length > 90) lastLog = lastLog.slice(0, 90);
+      return {
+        id: a.id,
+        label: a.label || a.id || "账号",
+        server: a.serverName || a.ser || "",
+        status: stStatus,
+        paused: paused,
+        statusText: overlayStatusText(stStatus, paused),
+        room: st.room || "",
+        enemy: b.enemyName || "",
+        modal: st.modal || "",
+        hp: hp,
+        hpMax: hpMax,
+        mp: mp,
+        mpMax: mpMax,
+        pickups: pickupTotal,
+        log: lastLog
+      };
+    });
+    var running = 0, paused = 0, starting = 0, stopped = 0, error = 0;
+    rows.forEach(function (r) {
+      if (r.status === "running") {
+        if (r.paused) paused++; else running++;
+      } else if (r.status === "starting") starting++;
+      else if (r.status === "error") error++;
+      else stopped++;
+    });
+    return {
+      total: rows.length, running: running, paused: paused, starting: starting,
+      stopped: stopped, error: error, accounts: rows
+    };
+  }
+  window.__hubOverlayData = function () {
+    try { return JSON.stringify(overlaySummary()); } catch (e) { return ""; }
+  };
+
   /* ---------------- 启动 ---------------- */
   var ready;
   function boot(hasAccounts) {
@@ -625,7 +730,7 @@
         if (!hasAccounts) {
           accounts.push({
             id: "acc1", label: "默认账号", uid: "", pwd: "", ser: "ser21",
-            enabled: false, headless: true, profileId: "default", overrides: {}, run: true
+            enabled: false, headless: true, profileId: "default", overrides: offAccountOverrides(), run: true
           });
           saveAcc();
         }
