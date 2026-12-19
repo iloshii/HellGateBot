@@ -1091,34 +1091,31 @@
     0% { transform: translateX(-110%); }
     100% { transform: translateX(340%); }
   }
-  #dlg-loading {
+  .operation-loading {
     position: fixed;
-    inset: auto;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: max-content;
-    min-width: 0;
-    max-width: calc(100vw - 32px);
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    overflow: visible;
-    border: 0;
-    border-radius: 16px;
-    background: transparent;
-    box-shadow: none;
-  }
-  #dlg-loading::backdrop {
-    background: rgba(3, 7, 18, .58);
-    backdrop-filter: blur(4px);
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(3, 7, 18, .68);
     -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
   }
+  .operation-loading[hidden] { display: none !important; }
   .loading-dialog-card {
     display: flex;
     align-items: center;
     gap: 14px;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 100%;
     min-width: 190px;
+    min-height: 62px;
     padding: 18px 22px;
     border: 1px solid var(--border-2);
     border-radius: 16px;
@@ -1206,12 +1203,12 @@
 </head>
 <body data-mview="mid">
 <div id="global-progress" aria-hidden="true"><i></i></div>
-<dialog id="dlg-loading" aria-labelledby="loading-overlay-text">
-  <div class="loading-dialog-card" role="status" aria-live="polite">
+<div id="operation-loading" class="operation-loading" role="status" aria-live="polite" hidden>
+  <div class="loading-dialog-card">
     <span class="loading-dialog-spinner" aria-hidden="true"></span>
     <span id="loading-overlay-text">正在处理…</span>
   </div>
-</dialog>
+</div>
 <div id="app">
   <header class="topbar">
     <div class="brand">
@@ -1572,31 +1569,14 @@
   function beginOperationLoading(text) {
     operationLoadingCount++;
     updateOperationLoading(text || "正在处理…");
-    var dlg = $("#dlg-loading");
-    if (!dlg) return;
-    if (!dlg._dyPreventCancel) {
-      dlg.addEventListener("cancel", function (e) { e.preventDefault(); });
-      dlg._dyPreventCancel = true;
-    }
-    if (dlg.open) return;
-    try {
-      if (typeof dlg.showModal === "function") dlg.showModal();
-      else dlg.setAttribute("open", "");
-    } catch (e) {
-      dlg.setAttribute("open", "");
-    }
+    var overlay = $("#operation-loading");
+    if (overlay) overlay.hidden = false;
   }
   function endOperationLoading() {
     if (operationLoadingCount > 0) operationLoadingCount--;
     if (operationLoadingCount > 0) return;
-    var dlg = $("#dlg-loading");
-    if (!dlg) return;
-    try {
-      if (dlg.open && typeof dlg.close === "function") dlg.close();
-      else dlg.removeAttribute("open");
-    } catch (e) {
-      dlg.removeAttribute("open");
-    }
+    var overlay = $("#operation-loading");
+    if (overlay) overlay.hidden = true;
   }
   var tabLoadSeq = 0;
   var logsLoaded = false;

@@ -632,7 +632,7 @@
     if (!canClick(opts)) return Promise.resolve(false);
     return gate().then(function (allowed) {
       if (!allowed || !canClick(opts)) return false;
-      if (settings.logClicks !== false) log("info", "点击 " + label);
+      if (settings.logClicks !== false && !(opts && opts.silentLog)) log("info", "点击 " + label);
       return revealAndClick(label, opts);
     });
   }
@@ -1608,11 +1608,19 @@
     var route = Array.isArray(farm.route) ? farm.route.filter(Boolean) : [];
     return farm.routeMode === "stay" || (!route.length && farm.routeMode !== "firstExit");
   }
+  var stationaryNotice = false;
+  function stayInRoom() {
+    if (!stationaryNotice) {
+      stationaryNotice = true;
+      log("info", "不移动模式已启用：保持当前房间，每 5 秒检查查看按钮");
+    }
+    return inspectRoom();
+  }
 
   function handleRoom(st) {
     if (dungeonOn()) return handleDungeon(st);
     if (farm.fight === false) {
-      if (routeStays()) return inspectRoom();
+      if (routeStays()) return stayInRoom();
       return goNextRoom(st);
     }
 
@@ -1648,15 +1656,33 @@
       }
     }
 
-    if (routeStays()) return inspectRoom();
+    if (routeStays()) return stayInRoom();
     return goNextRoom(st);
   }
   var lastIdleViewAt = 0;
+  var lastViewMissingLogAt = 0;
   function inspectRoom() {
-    if (Date.now() - lastIdleViewAt < 5000) return Promise.resolve(false);
-    if (!hasLabel("查看") && !hasLabel("察看")) return Promise.resolve(false);
-    lastIdleViewAt = Date.now();
-    return clickFirst(["查看", "察看"]);
+    var now = Date.now();
+    if (now - lastIdleViewAt < 5000) return Promise.resolve(false);
+    var texts = collectTexts();
+    var view = null;
+    for (var i = 0; i < texts.length; i++) {
+      if (texts[i].touch && (texts[i].text === "查看" || texts[i].text === "察看")) { view = texts[i]; break; }
+    }
+    if (!view) {
+      if (!lastViewMissingLogAt) lastViewMissingLogAt = now;
+      else if (now - lastViewMissingLogAt >= 15000) {
+        lastViewMissingLogAt = now;
+        log("warn", "不移动模式未检测到可点击的「查看/察看」按钮");
+      }
+      return Promise.resolve(false);
+    }
+    lastViewMissingLogAt = 0;
+    lastIdleViewAt = now;
+    return clickLabel(view.text, { silentLog: true }).then(function (sent) {
+      if (sent) log("info", "不移动模式点击「" + view.text + "」刷新房间状态");
+      return sent;
+    });
   }
 
 

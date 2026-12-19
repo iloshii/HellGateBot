@@ -168,13 +168,27 @@ test("不移动模式只启用挂机时每五秒点击一次查看", async () =>
   const h = await setup({ farm: { enabled: true, fight: false, pickup: false, routeMode: "stay", route: [] } });
   h.scene("你站在「石牢一」", "东", ["石牢二"], ["查看"]);
   await h.tick();
+  h.flush();
   assert.deepEqual(h.clicks, ["查看"]);
+  assert.ok(h.messages.some((msg) => msg.includes("不移动模式已启用")));
+  assert.ok(h.messages.some((msg) => msg.includes("不移动模式点击「查看」")));
   h.advance(4859);
   await h.tick();
   assert.deepEqual(h.clicks, ["查看"]);
   h.advance(1);
   await h.tick();
   assert.deepEqual(h.clicks, ["查看", "查看"]);
+});
+
+test("不移动模式检测不到可点的查看按钮时写出诊断日志", async () => {
+  const h = await setup({ farm: { fight: false, routeMode: "stay", route: [] } });
+  h.scene("你站在「石牢一」", "查看");
+  await h.tick();
+  h.advance(15000);
+  await h.tick();
+  h.flush();
+  assert.deepEqual(h.clicks, []);
+  assert.ok(h.messages.some((msg) => msg.includes("未检测到可点击的「查看/察看」按钮")));
 });
 
 test("空路线即使旧配置仍为循环模式也不会选择首个出口", async () => {
