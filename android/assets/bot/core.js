@@ -865,18 +865,19 @@
     return null;
   }
 
-  /* 拾取记录：本地留存（每账号独立 origin），随状态上报给仪表盘 */
-  function loadPicked() {
+  /* 拾取记录只属于当前账号，脚本每次启动从空记录开始。 */
+  function resetPicked() {
+    pickedLog = [];
+    pickedCounts = {};
     try {
-      var raw = localStorage.getItem("dybot.picked");
-      if (!raw) return;
-      var j = JSON.parse(raw);
-      if (j && Array.isArray(j.log)) pickedLog = j.log.slice(-200);
-      if (j && j.counts && typeof j.counts === "object") pickedCounts = j.counts;
-    } catch (e) { /* 损坏就重来 */ }
+      localStorage.removeItem("dybot.picked");
+      localStorage.removeItem("dybot.picked." + encodeURIComponent(ACCT));
+    } catch (e) { /* 存储不可用时保持内存空记录 */ }
   }
   function savePicked() {
-    try { localStorage.setItem("dybot.picked", JSON.stringify({ log: pickedLog.slice(-200), counts: pickedCounts })); } catch (e) { /* 配额满就算了 */ }
+    try {
+      localStorage.setItem("dybot.picked." + encodeURIComponent(ACCT), JSON.stringify({ log: pickedLog.slice(-200), counts: pickedCounts }));
+    } catch (e) { /* 配额满就算了 */ }
   }
   function recordPickup(name) {
     if (!name) return;
@@ -2069,7 +2070,7 @@
   /* ---------------- 启动 ---------------- */
   function boot() {
     window.__DYBOT_READY__ = false;
-    loadPicked();
+    resetPicked();
     var waited = 0;
     (function waitEgret() {
       var st = stage();

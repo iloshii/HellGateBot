@@ -912,7 +912,7 @@ function startHub(opts) {
           if (pass.ser) next.ser = pass.ser;
         }
         saveAccount(next, !!(pass && pass.uid));
-        await runController(action, a.id);
+        void runController(action, a.id);
       } else if (action === "stop") {
         saveAccount({ ...a, enabled: false }, false);
         await runController("stop", a.id);
@@ -1090,6 +1090,7 @@ function startHub(opts) {
           status.set(id, s);
           if (s === "stopped") {
             states.delete(id);
+            picked.delete(id);
             visibles.set(id, false);
           }
         },

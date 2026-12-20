@@ -438,3 +438,27 @@ test("安卓游戏页自动刷新记录写入日志页", async () => {
     ["warn", "游戏页面 5 秒未就绪，自动刷新（第 1/3 次）"]
   ]);
 });
+
+test("安卓账号停止或重启会清空独立拾取快照", async () => {
+  const calls = [];
+  const w = makeHub({
+    startGame: (json) => calls.push(["start", JSON.parse(json).id]),
+    stopGame: (id) => calls.push(["stop", id]),
+    hideAll: () => {}, showGame: () => {}, hubReply: () => {}, serverCfg: () => "{}"
+  });
+  await w.__hubReady;
+  const other = await w.__hubApi("/api/accounts", { method: "POST", body: { label: "第二账号" } });
+  await w.__hubRpc({ acct: "acc1", method: "POST", path: "/api/state", body: JSON.stringify({ pickups: [{ t: 1, name: "一号掉落" }], pickupCounts: { "一号掉落": 1 } }), id: "pickup" });
+  let first = (await w.__hubApi("/api/accounts")).find((a) => a.id === "acc1");
+  assert.equal(first.state.pickups[0].name, "一号掉落");
+  await w.__hubApi("/api/accounts/acc1/control", { method: "POST", body: { action: "stop" } });
+  first = (await w.__hubApi("/api/accounts")).find((a) => a.id === "acc1");
+  assert.equal(first.state, null);
+  await w.__hubApi("/api/accounts/acc1/control", { method: "POST", body: { action: "start" } });
+  const second = (await w.__hubApi("/api/accounts/" + encodeURIComponent(other.id) + "/control", { method: "POST", body: { action: "start" } }));
+  assert.equal(second, true);
+  const accounts = await w.__hubApi("/api/accounts");
+  assert.equal(accounts.find((a) => a.id === "acc1").state, null);
+  assert.equal(accounts.find((a) => a.id === other.id).state, null);
+  assert.deepEqual(calls.map((x) => x[0] + ":" + x[1]), ["stop:acc1", "start:acc1", "start:" + other.id]);
+});

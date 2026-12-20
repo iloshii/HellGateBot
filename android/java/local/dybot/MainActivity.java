@@ -88,6 +88,9 @@ public class MainActivity extends Activity {
     boolean fileChooserFlow = false;
     boolean notificationPermissionAsked = false;
 
+    boolean appForeground = true;
+    boolean overlayDataPending = false;
+    int overlayDataRequest = 0;
     final Runnable overlayTicker = new Runnable() {
         @Override
         public void run() {
@@ -95,7 +98,8 @@ public class MainActivity extends Activity {
                 tickerRunning = false;
                 return;
             }
-            pumpGameWebViews();
+            if (!appForeground) pumpGameWebViews();
+            if (!appForeground && overlay != null && overlay.isShowing()) fetchOverlayData();
             boolean keep = (overlay != null && overlay.isShowing()) || BotService.isRunning()
                 || !games.isEmpty() || !starting.isEmpty();
             if (keep) {
@@ -817,12 +821,21 @@ public class MainActivity extends Activity {
     }
 
     void fetchOverlayData() {
-        if (destroyed || dash == null) return;
+        if (destroyed || dash == null || overlayDataPending) return;
+        overlayDataPending = true;
+        final int request = ++overlayDataRequest;
+        if (uiHandler != null) {
+            uiHandler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (overlayDataPending && overlayDataRequest == request) overlayDataPending = false;
+                }
+            }, 1500);
+        }
         dash.evaluateJavascript(
             "(function(){try{return window.__hubOverlayData?window.__hubOverlayData():'';}catch(e){return '';}})()",
             new ValueCallback<String>() {
-                @Override
-                public void onReceiveValue(String raw) {
+                @Override public void onReceiveValue(String raw) {
+                    if (overlayDataRequest == request) overlayDataPending = false;
                     if (destroyed) return;
                     String json = decodeJsString(raw);
                     if (json == null || json.length() == 0) return;
@@ -908,6 +921,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        appForeground = true;
         if (overlay != null) overlay.hide();
         syncOverlayPermissionToDashboard();
     }
@@ -940,6 +954,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        appForeground = false;
         if (isFinishing() || isChangingConfigurations() || overlayFlow || fileChooserFlow) return;
         /* 息屏导致的 onStop 不弹悬浮框；脚本仍由前台服务 + 唤醒锁继续跑 */
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);

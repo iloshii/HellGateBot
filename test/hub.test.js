@@ -340,3 +340,35 @@ test("desktop mirror isolates accounts and serves only the bot API", async (t) =
   assert.deepEqual(await control(mirror, fromMirror), { ...initial, run: true, resumeVersion: 3 });
   assert.equal((await control(hub, { "x-account": beta.id })).resumeVersion, 0);
 });
+
+test("desktop start control returns before a slow game window finishes loading", async (t) => {
+  const { dataDir, alpha } = fixture(t);
+  let resolveStart;
+  const start = () => new Promise((resolve) => { resolveStart = resolve; });
+  const hub = await startHub({ dataDir, controller: { start } });
+  t.after(() => hub.close());
+  const result = await Promise.race([
+    api(hub, "/api/accounts/alpha/control", { method: "POST", body: { action: "start" } }),
+    new Promise((resolve) => setTimeout(() => resolve(null), 100))
+  ]);
+  assert.ok(result, "启动接口不能等待游戏页面加载完成");
+  assert.equal(result.status, 200);
+  assert.equal((await api(hub, "/api/accounts/alpha")).body.enabled, true);
+  resolveStart();
+});
+
+test("desktop stopped account clears its pickup snapshot", async (t) => {
+  const { dataDir, alpha } = fixture(t);
+  const hub = await startHub({ dataDir });
+  t.after(() => hub.close());
+  const headers = { "x-account": alpha.id };
+  await api(hub, "/api/state", {
+    method: "POST",
+    headers,
+    body: { room: "测试房间", pickups: [{ t: 1, name: "测试掉落" }], pickupCounts: { "测试掉落": 1 } }
+  });
+  assert.ok((await api(hub, "/api/accounts")).body.find((a) => a.id === alpha.id).state.pickups.length);
+  hub.setStatus(alpha.id, "stopped");
+  const view = (await api(hub, "/api/accounts")).body.find((a) => a.id === alpha.id);
+  assert.equal(view.state, null);
+});

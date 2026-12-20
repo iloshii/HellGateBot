@@ -496,24 +496,24 @@
       var action = body && body.action;
       if (action === "pause" || action === "resume") { setRun(a9, action === "resume"); return ok(true); }
       if (action === "start") {
+        delete picked[a9.id];
         updateAccount(a9, { enabled: true });
-        states[a9.id] = states[a9.id] || {};
-        states[a9.id].status = "starting";
+        states[a9.id] = { status: "starting" };
         native("startGame", JSON.stringify({ id: a9.id, label: a9.label, uid: a9.uid, pwd: a9.pwd, ser: a9.ser, url: a9.url, serverName: a9.serverName }));
         return ok(true);
       }
       if (action === "stop") {
+        delete picked[a9.id];
         updateAccount(a9, { enabled: false });
-        states[a9.id] = states[a9.id] || {};
-        states[a9.id].status = "stopped";
+        states[a9.id] = { status: "stopped" };
         native("stopGame", a9.id);
         return ok(true);
       }
       if (action === "restart") {
+        delete picked[a9.id];
         updateAccount(a9, { enabled: true });
         native("stopGame", a9.id);
-        states[a9.id] = states[a9.id] || {};
-        states[a9.id].status = "starting";
+        states[a9.id] = { status: "starting" };
         native("startGame", JSON.stringify({ id: a9.id, label: a9.label, uid: a9.uid, pwd: a9.pwd, ser: a9.ser, url: a9.url, serverName: a9.serverName }));
         return ok(true);
       }
