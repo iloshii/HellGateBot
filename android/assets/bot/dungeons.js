@@ -2,6 +2,7 @@
    step = {
      go:   "南"                 离开本房间走的方向（最后一步用 done）
      kill: "all" | ["怪名"...]   进房间后要打的怪（不写=不打）
+     attack: "group" | "single" 该步骤目标页使用的攻击方式
      enter:["密室楼梯一","前往般若殿"]   打完点这两个按钮进入下一个场景
      after:["怪名"]              进入新场景后还要打的怪
      use:  "黑暗中的指引"        打开背包从最后一页往前找，使用含该词的物品后返回游戏
@@ -66,6 +67,52 @@
     ]
   };
 
+  /* 通灵峡谷：绝壁谷四图清怪后，依次清理三条支线终点，最后回封印大门收尾。 */
+  var TONGLING = {
+    id: "tongling",
+    name: "通灵峡谷",
+    note: "绝壁谷一至四全部清怪；御灵谷、炼魂谷、通灵峡路中途不打，只打各自终点；最后封印大门打完后持续移动直到回到广场",
+    steps: [
+      { room: "峡谷入口", go: "北", note: "副本入口" },
+      { room: "绝壁谷一", go: "北", kill: "all", attack: "group", note: "四图清怪 1/4" },
+      { room: "绝壁谷二", go: "北", kill: "all", attack: "group", note: "四图清怪 2/4" },
+      { room: "绝壁谷三", go: "北", kill: "all", attack: "group", note: "四图清怪 3/4" },
+      { room: "绝壁谷四", go: "北", kill: "all", attack: "group", note: "四图清怪 4/4，共十只" },
+      { room: "封印大门", go: "北", note: "第一阶段完成，进入通灵大厅" },
+      { room: "通灵大厅", go: "西", note: "御灵谷入口" },
+      { room: "御灵谷一", go: "西" },
+      { room: "御灵谷二", go: "西" },
+      { room: "御灵谷三", go: "西" },
+      { room: "御灵谷四", go: "西" },
+      { room: "西实验室", go: "东", kill: "all", note: "御灵谷终点，只打这一只" },
+      { room: "御灵谷四", go: "东" },
+      { room: "御灵谷三", go: "东" },
+      { room: "御灵谷二", go: "东" },
+      { room: "御灵谷一", go: "东" },
+      { room: "通灵大厅", go: "东", note: "炼魂谷入口" },
+      { room: "炼魂谷一", go: "东" },
+      { room: "炼魂谷二", go: "东" },
+      { room: "炼魂谷三", go: "东" },
+      { room: "炼魂谷四", go: "东" },
+      { room: "东实验室", go: "西", kill: "all", note: "炼魂谷终点，只打这一只" },
+      { room: "炼魂谷四", go: "西" },
+      { room: "炼魂谷三", go: "西" },
+      { room: "炼魂谷二", go: "西" },
+      { room: "炼魂谷一", go: "西" },
+      { room: "通灵大厅", go: "北", note: "通灵峡路入口" },
+      { room: "通灵峡路一", go: "北" },
+      { room: "通灵峡路二", go: "北" },
+      { room: "通灵峡路三", go: "北" },
+      { room: "通灵峡路四", go: "北" },
+      { room: "通灵之塔", go: "南", kill: "all", note: "通灵峡路终点，只打这一只" },
+      { room: "通灵峡路四", go: "南" },
+      { room: "通灵峡路三", go: "南" },
+      { room: "通灵峡路二", go: "南" },
+      { room: "通灵峡路一", go: "南" },
+      { room: "通灵大厅", go: "南", note: "返回封印大门" },
+      { room: "封印大门", kill: ["通灵祭祀"], done: true, note: "最终怪；打完持续移动直到出现回到广场" }
+    ]
+  };
   /* 诸神之战前夕试练：一条单行路线，共 57 个房间。每间有「遇到」的怪，打完再走；
      第 31 步无禁之巅打完后出现传送门「法蒂海湾」（不是方向出口，直接点名字）；
      终点诸神之殿打完艾洛斯后点「离开副本」。
@@ -137,7 +184,7 @@
     ]
   };
 
-  var ALL = [MISHI, ZHUSHEN];
+  var ALL = [MISHI, TONGLING, ZHUSHEN];
 
   function byId(id) {
     for (var i = 0; i < ALL.length; i++) if (ALL[i].id === id) return ALL[i];

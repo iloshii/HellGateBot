@@ -49,3 +49,24 @@ test("按已记录房间名找回步骤", () => {
   assert.equal(D.matchRoom(learned, "不存在"), -1);
   assert.equal(D.matchRoom(null, "驽马场"), -1);
 });
+
+const tongling = D.byId("tongling");
+
+test("通灵峡谷：绝壁谷四图清怪并使用群攻", () => {
+  assert.equal(tongling.steps.length, 38);
+  assert.deepEqual(tongling.steps.slice(0, 6).map((s) => s.go), ["北", "北", "北", "北", "北", "北"]);
+  assert.ok(tongling.steps.slice(1, 5).every((s) => s.kill === "all" && s.attack === "group"));
+  assert.equal(tongling.steps[4].note, "四图清怪 4/4，共十只");
+});
+
+test("通灵峡谷：三条支线只打终点并回到封印大门", () => {
+  assert.deepEqual(tongling.steps.slice(7, 12).map((s) => s.room), ["御灵谷一", "御灵谷二", "御灵谷三", "御灵谷四", "西实验室"]);
+  assert.deepEqual(tongling.steps.slice(17, 22).map((s) => s.room), ["炼魂谷一", "炼魂谷二", "炼魂谷三", "炼魂谷四", "东实验室"]);
+  assert.deepEqual(tongling.steps.slice(27, 32).map((s) => s.room), ["通灵峡路一", "通灵峡路二", "通灵峡路三", "通灵峡路四", "通灵之塔"]);
+  assert.deepEqual(tongling.steps.slice(7, 11).map((s) => s.kill), [undefined, undefined, undefined, undefined]);
+  assert.equal(tongling.steps[11].kill, "all");
+  assert.equal(tongling.steps[21].kill, "all");
+  assert.equal(tongling.steps[31].kill, "all");
+  assert.deepEqual(tongling.steps[37].kill, ["通灵祭祀"]);
+  assert.deepEqual(D.actionsOf(tongling.steps[37]).map((a) => a.type), ["kill", "done"]);
+});

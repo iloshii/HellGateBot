@@ -1172,8 +1172,11 @@
         return sleep(300);
       });
     }
-    var group = farm.attackMode === "group" ? "群攻" : "攻击";
-    return clickFirst([group, "攻击", "翻页"]).then(function (ok) {
+    var dungeonStep = dungeonOn() && dgScript() && dgScript().steps[dg.step];
+    var forceGroup = dungeonStep && dungeonStep.attack === "group";
+    var group = forceGroup || farm.attackMode === "group" ? "群攻" : "攻击";
+    var attackButtons = forceGroup ? ["群攻", "翻页"] : [group, "攻击", "翻页"];
+    return clickFirst(attackButtons).then(function (ok) {
       return ok ? sleep(800) : clickAny(["返回游戏", "返回房间"]);
     });
   }
@@ -1438,7 +1441,13 @@
   function dungeonAct(act, st, D) {
     var i, k;
     if (act.type === "kill") {
-      if (hasLabel("攻击") && !st.room) { /* 人物面板标题会跨行，panel 字段可能为空，用「攻击」+ 不在房间里判断 */
+      if (hasLabel("攻击") && !st.room) { /* 人物面板标题会跨行，用「攻击」+ 不在房间里判断 */
+        if (D.steps[dg.step] && D.steps[dg.step].attack === "group") {
+          log("info", "副本等待群攻按钮: " + (st.panel || ""));
+          return clickFirst(["群攻", "翻页"]).then(function (ok) {
+            return ok ? sleep(400).then(function () { return false; }) : false;
+          });
+        }
         log("info", "副本攻击: " + (st.panel || ""));
         return clickLabel("攻击").then(function () { return sleep(400); }).then(function () { return false; });
       }
