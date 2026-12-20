@@ -104,8 +104,10 @@ async function setup({ farm = {}, rules = [], run = true, mobile = false, touchA
     clicks, dispatched, onClick, control, messages, scene, schedule, tick, stage,
     state: () => context.__dybot.state(),
     poll: intervals[0], flush: intervals[1],
+    reveal: context.__dybot.revealAndClick,
     toggle: async () => { events.get("#dybot-toggleclick")(); await setImmediate(); },
     pause: context.__dybot.pause,
+    resume: context.__dybot.resume,
     advance: (ms) => { now += ms; },
   };
 }
@@ -124,6 +126,17 @@ test("安卓无 TouchEvent 构造器时回退到 Event 派发触摸", async () =
   await h.tick();
   assert.deepEqual(h.clicks, ["下一步"]);
   assert.deepEqual(h.dispatched, ["touchstart", "touchend"]);
+});
+
+test("舞台尺寸未完成布局时不派发点击", async () => {
+  const h = await setup({ mobile: true });
+  h.stage.stageWidth = 0;
+  h.stage.stageHeight = 0;
+  h.scene(["进入世界"]);
+
+  assert.equal(await h.reveal("进入世界"), false);
+  assert.deepEqual(h.clicks, []);
+  assert.deepEqual(h.dispatched, []);
 });
 
 test("视口修正已在屏幕内时不再把游戏滚动容器推到底部", async () => {

@@ -123,6 +123,17 @@
       return null;
     }
   }
+  function stageReady(st) {
+    if (!st || num(st.stageWidth, 0) <= 0 || num(st.stageHeight, 0) <= 0) return false;
+    var cv = canvasEl();
+    if (!cv) return false;
+    try {
+      var r = cv.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    } catch (e) {
+      return false;
+    }
+  }
   function log(level, msg) {
     logQueue.push({ level: level, msg: String(msg) });
     if (logQueue.length > 200) logQueue.splice(0, logQueue.length - 200);
@@ -149,7 +160,7 @@
   function collectTexts() {
     var st = stage();
     var out = [];
-    if (!st) return out;
+    if (!stageReady(st)) return out;
     walk(st, 0, out);
     out.sort(function (a, b) { return a.gy - b.gy || a.gx - b.gx; });
     return out;
@@ -541,6 +552,8 @@
   function revealAndClick(label, opts) {
     opts = opts || {};
     if (!canClick(opts)) return Promise.resolve(false);
+    var st = stage();
+    if (!stageReady(st)) return Promise.resolve(false);
     var texts = collectTexts();
     var cands = [];
     for (var i = 0; i < texts.length; i++) {
@@ -562,8 +575,9 @@
       log("warn", "已阻止点击: " + t.text);
       return Promise.resolve(false);
     }
-    var st = stage();
-    var sh = st ? st.stageHeight : 1920;
+    st = stage();
+    if (!stageReady(st)) return Promise.resolve(false);
+    var sh = st.stageHeight;
     var mode = pickMode();
 
     function tryScroll(budget) {
@@ -2054,7 +2068,7 @@
     var waited = 0;
     (function waitEgret() {
       var st = stage();
-      if (!st) {
+      if (!stageReady(st)) {
         if (waited >= 60000) {
           console.error("[dybot] 等待 egret 舞台超时");
           halted = true;
