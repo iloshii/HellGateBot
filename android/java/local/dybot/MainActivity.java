@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     static final int REQ_BATTERY = 4;
     static final int BACKGROUND_PROBE_TIMEOUT_MS = 8000;
     static final int BACKGROUND_HEARTBEAT_TIMEOUT_MS = 15000;
+    static final int RPC_TIMEOUT_MS = 8000;
     static final String PREFS = "dybot_prefs";
 
     final Map<String, WebView> games = new HashMap<String, WebView>();
