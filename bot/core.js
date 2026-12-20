@@ -51,6 +51,7 @@
   var busySince = 0;
   var tickEpoch = 0;
   var lastState = null;
+  var lastBotHeartbeat = 0;
   var lastPostAt = 0;
   var logQueue = [];
   var ruleState = {}; /* 规则下标 -> { last, once, sig }：按页面去重 */
@@ -87,9 +88,16 @@
   var seenEvents = {};
   var startedAt = Date.now();
 
-  /* ---------------- 基础工具 ---------------- */
+  function touchHeartbeat() {
+    lastBotHeartbeat = Date.now();
+  }
   function sleep(ms) {
-    return new Promise(function (r) { setTimeout(r, Math.max(0, ms | 0)); });
+    return new Promise(function (r) {
+      setTimeout(function () {
+        touchHeartbeat();
+        r();
+      }, Math.max(0, ms | 0));
+    });
   }
   function waitWhileRunning(ms, epoch) {
     return waitFor(function () { return pauseEpoch !== epoch || !active(); }, ms);
@@ -717,6 +725,7 @@
     var start = Date.now();
     return new Promise(function (resolve) {
       (function loop() {
+        touchHeartbeat();
         var v;
         try {
           v = fn();
@@ -1874,6 +1883,7 @@
     if (busy) return Promise.resolve();
     busy = true;
     busySince = Date.now();
+    touchHeartbeat();
     tickEpoch = pauseEpoch;
     var st;
     try {
@@ -2176,6 +2186,7 @@
 
   window.__dybot = {
     state: function () { return lastState; },
+    heartbeat: function () { return lastBotHeartbeat; },
     tick: tick,
     backgroundTick: backgroundTick,
     pause: pauseLocally,

@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     static final int REQ_NOTIFY = 3;
     static final int REQ_BATTERY = 4;
     static final int BACKGROUND_PROBE_TIMEOUT_MS = 8000;
-    static final int RPC_TIMEOUT_MS = 8000;
+    static final int BACKGROUND_HEARTBEAT_TIMEOUT_MS = 15000;
     static final String PREFS = "dybot_prefs";
 
     final Map<String, WebView> games = new HashMap<String, WebView>();
@@ -657,7 +657,10 @@ public class MainActivity extends Activity {
         String launchUrl;
         GameClient client;
         long backgroundProbeAt;
+        long backgroundHeartbeat;
+        long backgroundStaleAt;
         boolean backgroundProbePending;
+        boolean backgroundRecoveryPending;
         GameBridge(String acct, WebView owner) {
             this.acct = acct;
             this.owner = owner;
@@ -977,7 +980,7 @@ public class MainActivity extends Activity {
 
     void pumpGameWebViews() {
         if (destroyed) return;
-        final String js = "(function(){try{var b=window.__dybot&&window.__dybot.backgroundTick;return b?b():null;}catch(e){return 'error';}})()";
+        final String js = "(function(){try{var b=window.__dybot;return b&&b.heartbeat?b.heartbeat():0;}catch(e){return 0;}})()";
         long now = System.currentTimeMillis();
         for (Map.Entry<String, WebView> entry : new HashMap<String, WebView>(games).entrySet()) {
             final String acct = entry.getKey();
@@ -986,28 +989,51 @@ public class MainActivity extends Activity {
             if (bridge != null && bridge.backgroundProbePending
                     && now - bridge.backgroundProbeAt > BACKGROUND_PROBE_TIMEOUT_MS) {
                 bridge.backgroundProbePending = false;
-                hubLog(acct, "warn", "后台游戏页面无响应，正在重建 WebView");
-                recoverGameRenderer(bridge, v);
+                recoverStalledGame(bridge, v, "后台游戏页面探针无响应，正在重建 WebView");
                 continue;
             }
+            if (bridge == null || bridge.client == null || !bridge.client.pageReady) continue;
             try {
                 v.onResume();
                 v.resumeTimers();
-                if (bridge == null) {
-                    v.evaluateJavascript(js, null);
-                    continue;
-                }
                 bridge.backgroundProbePending = true;
                 bridge.backgroundProbeAt = now;
                 v.evaluateJavascript(js, new ValueCallback<String>() {
                     @Override public void onReceiveValue(String result) {
-                        if (bridge.isCurrent()) {
-                            bridge.backgroundProbePending = false;
-                            bridge.backgroundProbeAt = System.currentTimeMillis();
+                        if (!bridge.isCurrent()) return;
+                        bridge.backgroundProbePending = false;
+                        long heartbeat = decodeHeartbeat(result);
+                        long checkedAt = System.currentTimeMillis();
+                        if (heartbeat <= 0) return;
+                        bridge.backgroundHeartbeat = heartbeat;
+                        if (checkedAt - heartbeat > BACKGROUND_HEARTBEAT_TIMEOUT_MS) {
+                            if (bridge.backgroundStaleAt == 0) bridge.backgroundStaleAt = checkedAt;
+                            if (checkedAt - bridge.backgroundStaleAt >= BACKGROUND_PROBE_TIMEOUT_MS) {
+                                recoverStalledGame(bridge, v, "后台机器人心跳超过 15 秒未更新，正在重建 WebView");
+                            }
+                        } else {
+                            bridge.backgroundStaleAt = 0;
                         }
                     }
                 });
             } catch (Exception ignored) { }
+        }
+    }
+
+    void recoverStalledGame(GameBridge bridge, WebView view, String message) {
+        if (bridge == null || view == null || !bridge.isCurrent() || bridge.backgroundRecoveryPending) return;
+        bridge.backgroundRecoveryPending = true;
+        hubLog(bridge.acct, "warn", message);
+        recoverGameRenderer(bridge, view);
+    }
+
+    static long decodeHeartbeat(String raw) {
+        if (raw == null || raw.equals("null")) return 0;
+        try {
+            Object value = new JSONTokener(raw).nextValue();
+            return value instanceof Number ? ((Number) value).longValue() : 0;
+        } catch (Exception e) {
+            return 0;
         }
     }
 
