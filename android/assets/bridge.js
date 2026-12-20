@@ -5,12 +5,15 @@
   var page = window.__DYBOT.page;
   var pending = Object.create(null);
   var seq = 0;
+  var RPC_TIMEOUT_MS = 8000;
   var closed = false;
 
   window.addEventListener("pagehide", function () {
     closed = true;
     Object.keys(pending).forEach(function (id) {
-      pending[id].reject(new Error("game page closed"));
+      var p = pending[id];
+      clearTimeout(p.timer);
+      p.reject(new Error("game page closed"));
       delete pending[id];
     });
   }, { once: true });
@@ -18,7 +21,7 @@
   window.__dybotReply = function (id, ok, json) {
     var p = pending[id];
     if (!p) return;
-    delete pending[id];
+    clearTimeout(p.timer);
     try {
       var data = json ? JSON.parse(json) : null;
       if (ok) p.resolve(data);
@@ -35,7 +38,13 @@
         return;
       }
       var id = page + ":" + ++seq;
-      pending[id] = { resolve: resolve, reject: reject };
+      pending[id] = { resolve: resolve, reject: reject, timer: null };
+      pending[id].timer = setTimeout(function () {
+        var p = pending[id];
+        if (!p) return;
+        delete pending[id];
+        p.reject(new Error("后台控制台响应超时"));
+      }, RPC_TIMEOUT_MS);
       try {
         window.DyBotHostInput.rpc(
           page,
@@ -45,6 +54,8 @@
           id
         );
       } catch (e) {
+        var p = pending[id];
+        clearTimeout(p.timer);
         delete pending[id];
         reject(e);
       }

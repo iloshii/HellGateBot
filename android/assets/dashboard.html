@@ -1220,6 +1220,7 @@
     <span id="summary">—</span>
     <div class="top-actions">
       <button type="button" data-act="overlay-perm" id="overlay-perm" class="ghost overlay-btn">悬浮窗</button>
+      <button type="button" data-act="battery-perm" id="battery-perm" class="ghost overlay-btn">后台保活</button>
       <button type="button" data-act="start-all">全部启动</button>
       <button type="button" data-act="hide-all" class="ghost">全部隐藏</button>
       <button type="button" data-act="toggle-current" id="toggle-current">暂停当前</button>
@@ -2924,6 +2925,11 @@
           window.DyBotNative.requestOverlayPermission();
         }
         return;
+      case "battery-perm":
+        if (window.DyBotNative && typeof window.DyBotNative.requestBatteryOptimization === "function") {
+          window.DyBotNative.requestBatteryOptimization();
+        }
+        return;
       case "overlay-guide":
         if (window.DyBotNative && typeof window.DyBotNative.showOverlayGuide === "function") {
           window.DyBotNative.showOverlayGuide();
@@ -3320,7 +3326,7 @@
       if (prevSEL !== SEL) pollLogs();
     });
   }
-  /* 安卓：后台悬浮窗权限状态与入口（桌面端保持隐藏） */
+  /* 安卓：后台悬浮窗和电池策略状态与入口（桌面端保持隐藏） */
   function syncOverlayPermission() {
     var native = window.DyBotNative;
     if (!native || typeof native.overlayStatus !== "function") {
@@ -3330,14 +3336,24 @@
     var info = null;
     try { info = JSON.parse(native.overlayStatus()); } catch (e) { info = null; }
     var granted = !!(info && info.granted);
+    var batteryUnrestricted = !!(info && info.batteryUnrestricted);
     document.body.classList.toggle("android-overlay-pending", !granted);
     var btn = $("#overlay-perm");
-    if (!btn) return;
-    btn.style.display = "inline-flex";
-    btn.classList.toggle("is-on", granted);
-    btn.textContent = granted ? "悬浮窗 ✓" : "悬浮窗";
-    btn.title = granted ? "后台悬浮窗已开启，最小化后自动显示" : "未开启悬浮窗权限，点击按引导开启";
-    btn.setAttribute("aria-label", btn.title);
+    if (btn) {
+      btn.style.display = "inline-flex";
+      btn.classList.toggle("is-on", granted);
+      btn.textContent = granted ? "悬浮窗 ✓" : "悬浮窗";
+      btn.title = granted ? "后台悬浮窗已开启，最小化后自动显示" : "未开启悬浮窗权限，点击按引导开启";
+      btn.setAttribute("aria-label", btn.title);
+    }
+    var battery = $("#battery-perm");
+    if (battery) {
+      battery.style.display = "inline-flex";
+      battery.classList.toggle("is-on", batteryUnrestricted);
+      battery.textContent = batteryUnrestricted ? "后台保活 ✓" : "后台保活";
+      battery.title = batteryUnrestricted ? "已允许后台运行" : "建议将电池策略设为不受限制，避免后台暂停";
+      battery.setAttribute("aria-label", battery.title);
+    }
   }
   window.__dyOverlayStatus = syncOverlayPermission;
   syncOverlayPermission();

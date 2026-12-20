@@ -48,6 +48,7 @@
   var controlEpoch = 0;
   var halted = false;
   var busy = false;
+  var busySince = 0;
   var tickEpoch = 0;
   var lastState = null;
   var lastPostAt = 0;
@@ -99,6 +100,11 @@
   }
   function active() {
     return run && !localPause;
+  }
+
+  function finishTick() {
+    busy = false;
+    busySince = 0;
   }
   function canClick(opts) {
     return !halted && active() && (!busy || tickEpoch === pauseEpoch) &&
@@ -1867,13 +1873,14 @@
     if (halted) return Promise.resolve();
     if (busy) return Promise.resolve();
     busy = true;
+    busySince = Date.now();
     tickEpoch = pauseEpoch;
     var st;
     try {
       st = buildState();
       lastState = st;
     } catch (e) {
-      busy = false;
+      finishTick();
       log("error", "采集状态失败: " + e.message);
       return Promise.resolve();
     }
@@ -1888,20 +1895,20 @@
     logScreenEvents(st);
 
     if (st.sessionLost) {
-      busy = false;
+      finishTick();
       reloadOnce("连接已断开");
       return Promise.resolve();
     }
     /* 登录入口不算挂机动作：关掉「启用挂机」也要能进世界，否则监控看不到内容 */
     if (st.lines.indexOf("进入世界") >= 0) {
-      return clickLabel("进入世界", { login: true }).then(function () { busy = false; });
+      return clickLabel("进入世界", { login: true }).then(function () { finishTick(); });
     }
     if (farm.enabled === false) {
       if (enabledNotice) {
         enabledNotice = false;
         log("warn", "「启用挂机」已关闭：只监控、不操作");
       }
-      busy = false;
+      finishTick();
       return Promise.resolve();
     }
     if (!enabledNotice) {
@@ -1909,7 +1916,7 @@
       log("info", "「启用挂机」已开启");
     }
     if (!active()) {
-      busy = false;
+      finishTick();
       return Promise.resolve();
     }
 
@@ -1932,7 +1939,7 @@
         log("error", "tick 异常: " + e.message);
       })
       .then(function () {
-        busy = false;
+        finishTick();
       });
   }
 
@@ -2155,9 +2162,16 @@
   }
 
   function backgroundTick() {
+    var now = Date.now();
     flushLogs();
-    if (halted || busy) return;
+    if (busy && busySince && now - busySince >= 15000) {
+      pauseEpoch++;
+      finishTick();
+      log("warn", "后台动作链超过 15 秒未完成，已重置并继续");
+    }
+    if (halted || busy) return { accepted: false, busy: busy };
     tick().catch(function () {}).then(flushLogs);
+    return { accepted: true, at: now };
   }
 
   window.__dybot = {

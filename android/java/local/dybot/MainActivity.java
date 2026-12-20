@@ -59,6 +59,9 @@ public class MainActivity extends Activity {
     static final int CHOOSE_FILE = 1;
     static final int REQ_OVERLAY = 2;
     static final int REQ_NOTIFY = 3;
+    static final int REQ_BATTERY = 4;
+    static final int BACKGROUND_PROBE_TIMEOUT_MS = 8000;
+    static final int RPC_TIMEOUT_MS = 8000;
     static final String PREFS = "dybot_prefs";
 
     final Map<String, WebView> games = new HashMap<String, WebView>();
@@ -101,7 +104,7 @@ public class MainActivity extends Activity {
                 return;
             }
             if (!appForeground) pumpGameWebViews();
-            if (!appForeground && overlay != null && overlay.isShowing()) fetchOverlayData();
+            if (!appForeground) fetchOverlayData();
             boolean keep = (overlay != null && overlay.isShowing()) || BotService.isRunning()
                 || !games.isEmpty() || !starting.isEmpty();
             if (keep) {
@@ -205,8 +208,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == CHOOSE_FILE) {
             finishFileSelection(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
-        } else if (requestCode == REQ_OVERLAY) {
-            /* 权限页返回统一在 onResume 里判断并继续引导 */
+        } else if (requestCode == REQ_OVERLAY || requestCode == REQ_BATTERY) {
             syncOverlayPermissionToDashboard();
         }
     }
@@ -317,10 +319,19 @@ public class MainActivity extends Activity {
             try {
                 JSONObject o = new JSONObject();
                 o.put("granted", Settings.canDrawOverlays(MainActivity.this));
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                o.put("batteryUnrestricted", Build.VERSION.SDK_INT < 23 || (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())));
                 return o.toString();
             } catch (Exception e) {
-                return "{\"granted\":false}";
+                return "{\"granted\":false,\"batteryUnrestricted\":false}";
             }
+        }
+
+        @JavascriptInterface
+        public void requestBatteryOptimization() {
+            runOnUiThread(new Runnable() {
+                public void run() { MainActivity.this.requestBatteryOptimization(); }
+            });
         }
 
         @JavascriptInterface
@@ -496,6 +507,7 @@ public class MainActivity extends Activity {
         final WebView v = newWebView();
         GameBridge bridge = new GameBridge(acct, v);
         v.addJavascriptInterface(bridge, "DyBotHostInput");
+        v.setTag(bridge);
         GameClient client = new GameClient(bridge);
         bridge.client = client;
         v.setWebViewClient(client);
@@ -537,6 +549,7 @@ public class MainActivity extends Activity {
         WebView v = newWebView();
         GameBridge bridge = new GameBridge(acct, v);
         bridge.launchUrl = url;
+        v.setTag(bridge);
         v.addJavascriptInterface(bridge, "DyBotHostInput");
         GameClient client = new GameClient(bridge);
         bridge.client = client;
@@ -643,7 +656,8 @@ public class MainActivity extends Activity {
         String page;
         String launchUrl;
         GameClient client;
-
+        long backgroundProbeAt;
+        boolean backgroundProbePending;
         GameBridge(String acct, WebView owner) {
             this.acct = acct;
             this.owner = owner;
@@ -674,6 +688,16 @@ public class MainActivity extends Activity {
                 public void run() {
                     if (!isCurrent() || !ownsRequest(id) || !page.equals(sourcePage) || pendingRpc.containsKey(id)) return;
                     pendingRpc.put(id, GameBridge.this);
+                    if (uiHandler != null) {
+                        final GameBridge owner = GameBridge.this;
+                        uiHandler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                if (pendingRpc.get(id) == owner) {
+                                    replyGame(id, false, "{\"error\":\"后台控制台响应超时\"}");
+                                }
+                            }
+                        }, RPC_TIMEOUT_MS);
+                    }
                     String msg = "{\"acct\":" + JSONObject.quote(acct)
                             + ",\"method\":" + JSONObject.quote(method)
                             + ",\"path\":" + JSONObject.quote(path)
@@ -778,6 +802,8 @@ public class MainActivity extends Activity {
                 dash.invalidate();
             }
             for (WebView v : games.values()) {
+                GameBridge bridge = (GameBridge) v.getTag();
+                if (bridge != null) bridge.backgroundProbePending = false;
                 v.onResume();
                 v.resumeTimers();
                 v.setVisibility(View.VISIBLE);
@@ -897,6 +923,33 @@ public class MainActivity extends Activity {
         ).show();
     }
 
+    void requestBatteryOptimization() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            Toast.makeText(this, "当前系统不需要电池优化授权", Toast.LENGTH_SHORT).show();
+            syncOverlayPermissionToDashboard();
+            return;
+        }
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+            Toast.makeText(this, "后台保活已开启", Toast.LENGTH_SHORT).show();
+            syncOverlayPermissionToDashboard();
+            return;
+        }
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName()));
+            if (!launchSettings(intent, REQ_BATTERY)) {
+                launchSettings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), REQ_BATTERY);
+            }
+        } catch (Exception e) {
+            try {
+                launchSettings(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), REQ_BATTERY);
+            } catch (Exception ignored) {
+                Toast.makeText(this, "无法打开电池设置，请手动将本应用设为不受限制", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
     boolean launchSettings(Intent intent, int requestCode) {
         try {
             startActivityForResult(intent, requestCode);
@@ -924,10 +977,36 @@ public class MainActivity extends Activity {
 
     void pumpGameWebViews() {
         if (destroyed) return;
-        for (WebView v : games.values()) {
+        final String js = "(function(){try{var b=window.__dybot&&window.__dybot.backgroundTick;return b?b():null;}catch(e){return 'error';}})()";
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, WebView> entry : new HashMap<String, WebView>(games).entrySet()) {
+            final String acct = entry.getKey();
+            final WebView v = entry.getValue();
+            final GameBridge bridge = (GameBridge) v.getTag();
+            if (bridge != null && bridge.backgroundProbePending
+                    && now - bridge.backgroundProbeAt > BACKGROUND_PROBE_TIMEOUT_MS) {
+                bridge.backgroundProbePending = false;
+                hubLog(acct, "warn", "后台游戏页面无响应，正在重建 WebView");
+                recoverGameRenderer(bridge, v);
+                continue;
+            }
             try {
+                v.onResume();
                 v.resumeTimers();
-                v.evaluateJavascript("(function(){try{if(window.__dybot&&window.__dybot.backgroundTick)window.__dybot.backgroundTick();}catch(e){}})()", null);
+                if (bridge == null) {
+                    v.evaluateJavascript(js, null);
+                    continue;
+                }
+                bridge.backgroundProbePending = true;
+                bridge.backgroundProbeAt = now;
+                v.evaluateJavascript(js, new ValueCallback<String>() {
+                    @Override public void onReceiveValue(String result) {
+                        if (bridge.isCurrent()) {
+                            bridge.backgroundProbePending = false;
+                            bridge.backgroundProbeAt = System.currentTimeMillis();
+                        }
+                    }
+                });
             } catch (Exception ignored) { }
         }
     }
@@ -1078,13 +1157,21 @@ public class MainActivity extends Activity {
         super.onStop();
         appForeground = false;
         if (isFinishing() || isChangingConfigurations() || overlayFlow || fileChooserFlow) return;
-        /* 息屏导致的 onStop 不弹悬浮框；脚本仍由前台服务 + 唤醒锁继续跑 */
+        for (WebView v : games.values()) {
+            v.onResume();
+            v.resumeTimers();
+        }
+        if (dash != null) {
+            dash.onResume();
+            dash.resumeTimers();
+        }
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        if (pm != null && !pm.isInteractive()) return;
+        if (pm != null && !pm.isInteractive()) {
+            startOverlayTicker();
+            return;
+        }
         if (Settings.canDrawOverlays(this)) {
             missedOverlayOnBackground = false;
-            for (WebView v : games.values()) v.resumeTimers();
-            if (dash != null) dash.resumeTimers();
             if (overlay != null) {
                 overlay.show(lastOverlayData);
                 startOverlayTicker();
@@ -1092,6 +1179,7 @@ public class MainActivity extends Activity {
             }
         } else {
             missedOverlayOnBackground = true;
+            startOverlayTicker();
             Toast.makeText(this, "未开启悬浮窗权限，无法显示后台悬浮框；回到应用后按引导开启", Toast.LENGTH_LONG).show();
         }
     }
