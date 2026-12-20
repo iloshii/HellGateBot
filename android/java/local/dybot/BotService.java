@@ -17,7 +17,7 @@ import android.os.PowerManager;
  * 让最小化/息屏后的 WebView 机器人定时器继续执行；通知栏持续显示运行摘要。
  */
 public class BotService extends Service {
-    static final String CHANNEL_ID = "dybot_background";
+    static final String CHANNEL_ID = "dybot_background_v2";
     static final int NOTIFY_ID = 1101;
 
     private static volatile boolean active = false;
@@ -70,8 +70,9 @@ public class BotService extends Service {
             .setContentIntent(pi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_SERVICE);
-        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setDefaults(Notification.DEFAULT_ALL);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
         return b.build();
     }
 
@@ -82,10 +83,11 @@ public class BotService extends Service {
             if (nm == null) return;
             if (nm.getNotificationChannel(CHANNEL_ID) != null) return;
             NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "后台挂机", NotificationManager.IMPORTANCE_LOW
+                CHANNEL_ID, "后台挂机提醒", NotificationManager.IMPORTANCE_HIGH
             );
-            ch.setDescription("后台挂机运行状态与悬浮窗");
+            ch.setDescription("后台挂机运行状态和提醒");
             ch.setShowBadge(false);
+            ch.enableVibration(true);
             nm.createNotificationChannel(ch);
         } catch (Exception ignored) { }
     }
@@ -120,6 +122,12 @@ public class BotService extends Service {
         }
         updateNotification(this, lastText);
         return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override

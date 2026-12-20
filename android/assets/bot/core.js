@@ -110,11 +110,6 @@
   function resumeLocally() {
     localPause = false;
     unknownSince = 0;
-    /* 副本全部次数打完后停在 finished；用户手动继续时重新开一轮 */
-    if (typeof dg !== "undefined" && dg.finished) {
-      dg.run = 1;
-      resetDungeonRound();
-    }
   }
   function stage() {
     try {
@@ -537,7 +532,8 @@
     return text === label || text === "【" + label + "】" || text === "[" + label + "]";
   }
 
-  function isBlocked(label) {
+  function isBlocked(label, opts) {
+    if (opts && opts.pickup) return false;
     if (!label) return false;
     var list = (farm && farm.blocked) || [];
     for (var i = 0; i < list.length; i++) {
@@ -571,7 +567,7 @@
     } else {
       t = cands[Math.min(num(opts.index, 0), cands.length - 1)];
     }
-    if (isBlocked(t.text)) {
+    if (isBlocked(t.text, opts)) {
       log("warn", "已阻止点击: " + t.text);
       return Promise.resolve(false);
     }
@@ -641,7 +637,7 @@
   }
 
   function clickLabel(label, opts) {
-    if (isBlocked(label)) {
+    if (isBlocked(label, opts)) {
       log("warn", "已阻止点击: " + label);
       return Promise.resolve(false);
     }
@@ -1240,7 +1236,7 @@
   /* ---------------- 副本模式 ---------------- */
   var dg = {
     step: -1, act: 0, recorded: false, awaitRoom: false, roomAtGo: null, roomAtGoTs: 0,
-    enterPhase: 0, finishIdx: 0, finished: false, tries: 0, lastSave: 0, enterTries: 0,
+    enterPhase: 0, finishIdx: 0, tries: 0, lastSave: 0, enterTries: 0,
     panelOpen: false, launchAt: 0, run: 1
   };
 
@@ -1252,7 +1248,7 @@
   function resetDungeonRound() {
     dg.step = -1; dg.act = 0; dg.recorded = false; dg.awaitRoom = false;
     dg.roomAtGo = null; dg.roomAtGoTs = 0; dg.enterPhase = 0; dg.finishIdx = 0;
-    dg.finished = false; dg.tries = 0; dg.enterTries = 0;
+    dg.tries = 0; dg.enterTries = 0;
     dg.panelOpen = false; dg.launchAt = 0;
   }
 
@@ -1290,7 +1286,6 @@
       pauseLocally();
       return Promise.resolve(false);
     }
-    if (dg.finished) return Promise.resolve(false);
 
     /* 还没进副本：在广场先走「副本冒险 → 密室 → 立即开启」 */
     if (dg.step < 0 &&
@@ -1369,7 +1364,7 @@
       var drop = chooseDrop(st.drops);
       if (drop) {
         lastDropLabel = drop;
-        return clickLabel(drop).then(function () { return sleep(300); }).then(function () { return true; });
+        return clickLabel(drop, { pickup: true }).then(function () { return sleep(300); }).then(function () { return true; });
       }
     }
 
@@ -1492,6 +1487,19 @@
     return Promise.resolve(true);
   }
 
+  function switchToPageWatchMode(name, completed) {
+    farm = mergeFarm(farm, { fight: false, routeMode: "stay", dungeon: { enabled: false } });
+    dg.run = 1;
+    resetDungeonRound();
+    return api("/api/self/dungeon-finished", { method: "POST" })
+      .then(function () {
+        log("info", "副本[" + name + "]已完成 " + completed + " 次，已退出副本模式，切换为页面挂机查看模式");
+      })
+      .catch(function (e) {
+        log("warn", "副本完成后配置保存失败：" + e.message);
+      });
+  }
+
   function dungeonFinish(st, D) {
     var leaveLabel = hasLabel("离开副本") ? "离开副本" : hasLabel("回到广场") ? "回到广场" : null;
     if (leaveLabel) {
@@ -1508,10 +1516,7 @@
           log("info", "副本[" + D.name + "] 第 " + run + "/" + total + " 次完成，继续第 " + dg.run + "/" + total + " 次");
           return true;
         }
-        dg.finished = true;
-        log("info", "副本[" + D.name + "] 已完成 " + Math.min(run, total) + " 次，暂停脚本");
-        pauseLocally();
-        return true;
+        return switchToPageWatchMode(D.name, Math.min(run, total)).then(function () { return true; });
       });
     }
     var exits = st.exits || [];
@@ -1646,7 +1651,7 @@
       var pick = chooseDrop(st.drops);
       if (pick) {
         lastDropLabel = pick;
-        return clickLabel(pick).then(function () { return sleep(300); });
+        return clickLabel(pick, { pickup: true }).then(function () { return sleep(300); });
       }
     }
     if (st.dropMore) return clickDropMore().then(function (ok) { return ok ? sleep(400).then(function () { return true; }) : false; });
@@ -2105,9 +2110,16 @@
     })();
   }
 
+  function backgroundTick() {
+    flushLogs();
+    if (halted || busy) return;
+    tick().catch(function () {}).then(flushLogs);
+  }
+
   window.__dybot = {
     state: function () { return lastState; },
     tick: tick,
+    backgroundTick: backgroundTick,
     pause: pauseLocally,
     resume: resumeLocally,
     config: function () { return { farm: farm, rules: rules, settings: settings, version: version }; },

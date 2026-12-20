@@ -296,6 +296,14 @@
       if (act === "focus") { native("hideAll"); return ok({ ok: true, resumeVersion: resumeOf(a4) }); }
       return err(400, "bad action");
     }
+    if (p === "/api/self/dungeon-finished" && method === "POST") {
+      var doneAcct = accountById(acct);
+      if (!doneAcct) return err(404, "unknown account");
+      doneAcct.overrides = merge(doneAcct.overrides || {}, { farm: { dungeon: { enabled: false }, fight: false, routeMode: "stay" } });
+      saveAcc();
+      bump(doneAcct.id);
+      return ok({ effective: effective(doneAcct), overrides: doneAcct.overrides, version: verOf(doneAcct.id) });
+    }
 
     /* 仪表盘 */
     if (p === "/api/accounts" && method === "GET") return ok(accounts.map(view));
@@ -605,6 +613,7 @@
       case "POST /api/state":
       case "POST /api/log":
       case "POST /api/self/control":
+      case "POST /api/self/dungeon-finished":
         return route(method, path, body, acct);
       case "PUT /api/dungeon/learned":
         if (!validLearned(body)) return err(400, "invalid learned rooms");

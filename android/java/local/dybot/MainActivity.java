@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
                 tickerRunning = false;
                 return;
             }
-            fetchOverlayData();
+            pumpGameWebViews();
             boolean keep = (overlay != null && overlay.isShowing()) || BotService.isRunning()
                 || !games.isEmpty() || !starting.isEmpty();
             if (keep) {
@@ -643,7 +643,7 @@ public class MainActivity extends Activity {
 
     void setDashboardBackground() {
         dash.setVisibility(View.VISIBLE);
-        dash.setAlpha(0f);
+        dash.setAlpha(1f);
         dash.setClickable(false);
         dash.setFocusable(false);
         dash.setFocusableInTouchMode(false);
@@ -660,7 +660,7 @@ public class MainActivity extends Activity {
 
     void setGameBackground(WebView v) {
         v.setVisibility(View.VISIBLE);
-        v.setAlpha(0f);
+        v.setAlpha(1f);
         v.setClickable(false);
         v.setFocusable(false);
         v.setFocusableInTouchMode(false);
@@ -806,6 +806,16 @@ public class MainActivity extends Activity {
         uiHandler.post(overlayTicker);
     }
 
+    void pumpGameWebViews() {
+        if (destroyed) return;
+        for (WebView v : games.values()) {
+            try {
+                v.resumeTimers();
+                v.evaluateJavascript("(function(){try{if(window.__dybot&&window.__dybot.backgroundTick)window.__dybot.backgroundTick();}catch(e){}})()", null);
+            } catch (Exception ignored) { }
+        }
+    }
+
     void fetchOverlayData() {
         if (destroyed || dash == null) return;
         dash.evaluateJavascript(
@@ -868,12 +878,7 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    void syncBackgroundService() {
-        if (destroyed) return;
-        if (games.isEmpty() && starting.isEmpty()) {
-            BotService.stop(this);
-            return;
-        }
+    void requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionAsked
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionAsked = true;
@@ -881,6 +886,15 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
             } catch (Exception ignored) { }
         }
+    }
+
+    void syncBackgroundService() {
+        if (destroyed) return;
+        if (games.isEmpty() && starting.isEmpty()) {
+            BotService.stop(this);
+            return;
+        }
+        requestNotificationPermissionIfNeeded();
         String text = lastOverlayData != null ? notificationText(lastOverlayData) : "正在后台运行挂机脚本";
         try {
             if (!BotService.isRunning()) BotService.start(this, text);
@@ -956,7 +970,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
-        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (Build.VERSION.SDK_INT >= 26) w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
         s.setAllowFileAccess(false);
         w.setBackgroundColor(Color.BLACK);
         return w;
@@ -1010,6 +1024,26 @@ public class MainActivity extends Activity {
         }
     }
 
+    void showBackChoice() {
+        new AlertDialog.Builder(this)
+            .setTitle("退出地狱之门挂机")
+            .setMessage("选择后台运行，挂机会继续执行；选择退出程序才会停止脚本。")
+            .setPositiveButton("后台运行", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) {
+                    syncBackgroundService();
+                    moveTaskToBack(true);
+                }
+            })
+            .setNegativeButton("退出程序", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) {
+                    BotService.stop(MainActivity.this);
+                    finishAndRemoveTask();
+                }
+            })
+            .setNeutralButton("取消", null)
+            .show();
+    }
+
     @Override
     public void onBackPressed() {
         if (front != null) {
@@ -1017,7 +1051,7 @@ public class MainActivity extends Activity {
             hideAllViews();
             return;
         }
-        super.onBackPressed();
+        showBackChoice();
     }
 
     @Override

@@ -103,8 +103,24 @@ async function setup({ farm = {}, rules = [], run = true, mobile = false, touchA
   return {
     clicks, dispatched, onClick, control, messages, scene, schedule, tick, stage,
     state: () => context.__dybot.state(),
+    config: () => context.__dybot.config(),
     poll: intervals[0], flush: intervals[1],
-    reveal: context.__dybot.revealAndClick,
+    reveal: async (label, opts) => {
+      let finished = false, value, error;
+      const pending = context.__dybot.revealAndClick(label, opts).then((v) => { value = v; finished = true; }, (e) => { error = e; finished = true; });
+      await setImmediate();
+      while (!finished) {
+        timers.sort((a, b) => a.at - b.at);
+        const next = timers.shift();
+        assert.ok(next && next.at < 160_000, "reveal should settle before the scheduled loop");
+        now = next.at;
+        next.fn();
+        await setImmediate();
+      }
+      await pending;
+      if (error) throw error;
+      return value;
+    },
     toggle: async () => { events.get("#dybot-toggleclick")(); await setImmediate(); },
     pause: context.__dybot.pause,
     resume: context.__dybot.resume,
@@ -137,6 +153,14 @@ test("舞台尺寸未完成布局时不派发点击", async () => {
   assert.equal(await h.reveal("进入世界"), false);
   assert.deepEqual(h.clicks, []);
   assert.deepEqual(h.dispatched, []);
+});
+
+test("关键字拾取不被 VIP 卡阻止项拦截", async () => {
+  const h = await setup({ mobile: true, farm: { blocked: ["VIP卡"], pickupNames: ["祈"] } });
+  h.scene("等待", ["VIP卡祈愿劵"]);
+
+  assert.equal(await h.reveal("VIP卡祈愿劵", { pickup: true }), true);
+  assert.deepEqual(h.clicks, ["VIP卡祈愿劵"]);
 });
 
 test("视口修正已在屏幕内时不再把游戏滚动容器推到底部", async () => {
@@ -265,7 +289,7 @@ test("密室副本无需拾取配置也会优先捡光明/黑暗碎片", async (
   assert.equal(h.clicks[0], "光明之印碎片1");
 });
 
-test("副本重复模式：完成后自动重进，全部次数打完暂停脚本", async () => {
+test("副本重复模式：完成后自动重进，全部次数打完切换页面挂机", async () => {
   const h = await setup({ farm: { dungeon: { enabled: true, id: "mishi", startStep: 41, repeat: true, repeatCount: 2 } } });
   h.onClick.set("回到广场", () => h.scene("你站在「广场(传送)」", ["副本冒险"]));
   h.onClick.set("副本冒险", () => h.scene("「副本冒险」", ["立即进入！"]));
@@ -285,25 +309,29 @@ test("副本重复模式：完成后自动重进，全部次数打完暂停脚�
   assert.equal(h.state().dungeonRun, 2);
   assert.equal(h.state().dungeonRuns, 2);
 
-  await tickUntil(() => h.messages.some((m) => m.includes("已完成 2 次，暂停脚本")));
-  assert.ok(h.messages.some((m) => m.includes("已完成 2 次，暂停脚本")));
+  await tickUntil(() => h.messages.some((m) => m.includes("切换为页面挂机查看模式")));
+  assert.ok(h.messages.some((m) => m.includes("已完成 2 次") && m.includes("切换为页面挂机查看模式")));
   assert.deepEqual(h.clicks.filter((x) => x === "回到广场").length, 2);
-  const clicksBefore = h.clicks.length;
-  await h.tick();
-  assert.equal(h.clicks.length, clicksBefore, "全部打完后应保持暂停");
+  const farm = h.config().farm;
+  assert.equal(farm.dungeon.enabled, false);
+  assert.equal(farm.fight, false);
+  assert.equal(farm.routeMode, "stay");
+  assert.equal(h.control.run, true);
 });
 
-test("副本单次完成后自动暂停脚本", async () => {
+test("副本单次完成后切换页面挂机查看", async () => {
   const h = await setup({ farm: { dungeon: { enabled: true, id: "mishi", startStep: 41 } } });
   h.onClick.set("回到广场", () => h.scene("你站在「广场(传送)」", ["副本冒险"]));
   h.scene("你站在「冰瑶密室」", ["回到广场"]);
   await h.tick();
   await h.tick();
   h.flush();
-  assert.ok(h.messages.some((m) => m.includes("已完成 1 次，暂停脚本")));
-  const clicksBefore = h.clicks.length;
-  await h.tick();
-  assert.equal(h.clicks.length, clicksBefore);
+  assert.ok(h.messages.some((m) => m.includes("已完成 1 次") && m.includes("切换为页面挂机查看模式")));
+  const farm = h.config().farm;
+  assert.equal(farm.dungeon.enabled, false);
+  assert.equal(farm.fight, false);
+  assert.equal(farm.routeMode, "stay");
+  assert.equal(h.control.run, true);
 });
 
 for (const failure of ["缺材料", "没有使用按钮", "使用未确认"]) {

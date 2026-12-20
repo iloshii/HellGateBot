@@ -668,6 +668,15 @@ function startHub(opts) {
       }
       return send(res, 400, { error: "action must be pause|resume|focus" });
     }
+    if (p === "/api/self/dungeon-finished" && method === "POST") {
+      const a = acctHeader && accountById(acctHeader);
+      if (!a) return send(res, 404, { error: "unknown account" });
+      const overrides = deepMerge(a.overrides || {}, { farm: { dungeon: { enabled: false }, fight: false, routeMode: "stay" } });
+      const next = { ...a, overrides };
+      saveAccount(next);
+      logLine(a.id, "info", "副本完成，已切换为页面挂机查看模式");
+      return send(res, 200, { effective: effectiveConfig(next), overrides, version: versionOf(a.id) });
+    }
     if (p === "/api/dungeon/learned" && method === "PUT") {
       const body = await readBody(req);
       const a = acctHeader && accountById(acctHeader);
