@@ -313,6 +313,7 @@ test("副本重复模式：完成后自动重进，全部次数打完切换页�
   assert.ok(h.messages.some((m) => m.includes("已完成 2 次") && m.includes("切换为页面挂机查看模式")));
   assert.deepEqual(h.clicks.filter((x) => x === "回到广场").length, 2);
   const farm = h.config().farm;
+  assert.equal(farm.dungeon.startStep, -1);
   assert.equal(farm.dungeon.enabled, false);
   assert.equal(farm.fight, false);
   assert.equal(farm.routeMode, "stay");
@@ -361,3 +362,25 @@ for (const failure of ["缺材料", "没有使用按钮", "使用未确认"]) {
     assert.equal(h.clicks.at(-1), "石牢二");
   });
 }
+
+test("密室合成第一次失败时自动重试并继续副本", async () => {
+  const h = await setup({ farm: { dungeon: { enabled: true, startStep: 26 } } });
+  const room = () => h.scene("你站在「石牢一」", "南", ["石牢二"], ["物品"]);
+  const back = ["返回游戏"];
+  const item = ["黑暗中的指引碎片5"];
+  let uses = 0;
+  h.onClick.set("物品", () => h.scene("「背包」", back, item));
+  h.onClick.set(item[0], () => h.scene("「背包」", back, ["使用"]));
+  h.onClick.set("使用", () => {
+    uses++;
+    h.scene(uses === 1 ? "合成失败" : "合成成功！", back, uses === 1 ? item : []);
+  });
+  h.onClick.set(back[0], room);
+  room();
+  await h.tick();
+  await h.tick();
+  await h.tick();
+  assert.equal(uses, 2, JSON.stringify({ uses, clicks: h.clicks, messages: h.messages }));
+  assert.ok(!h.messages.some((msg) => msg.includes("已重试 3 次，暂停副本")));
+  assert.equal(h.clicks.at(-1), "石牢二");
+});

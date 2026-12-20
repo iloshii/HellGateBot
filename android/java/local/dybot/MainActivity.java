@@ -27,6 +27,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
@@ -90,6 +91,7 @@ public class MainActivity extends Activity {
 
     boolean appForeground = true;
     boolean overlayDataPending = false;
+    boolean overlayRecoveryPending = false;
     int overlayDataRequest = 0;
     final Runnable overlayTicker = new Runnable() {
         @Override
@@ -122,6 +124,21 @@ public class MainActivity extends Activity {
         dungeonJs = readAsset("bot/dungeons.js");
         bridgeJs = readAsset("bridge.js");
 
+        createDashboard();
+
+        new Thread(new Runnable() {
+            public void run() {
+                serverCfgJson = httpGet("http://dy.dygame.net/h5/resource/config/serverCfg.json");
+            }
+        }).start();
+
+        uiHandler = new Handler(Looper.getMainLooper());
+        overlay = new OverlayController(this);
+        maybeAskOverlayPermission();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    void createDashboard() {
         dash = newWebView();
         dash.addJavascriptInterface(new HubBridge(), "DyBotNative");
         dash.setWebChromeClient(new WebChromeClient() {
@@ -141,35 +158,46 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        dash.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
-                String url = req.getUrl().toString();
-                String prefix = ASSET_ORIGIN + "/assets/";
-                if (!url.startsWith(prefix)) return null;
-                String path = url.substring(prefix.length());
-                int q = path.indexOf('?');
-                if (q >= 0) path = path.substring(0, q);
-                try {
-                    InputStream in = getAssets().open(path);
-                    return new WebResourceResponse(mimeOf(path), "utf-8", in);
-                } catch (Exception e) {
-                    return new WebResourceResponse("text/plain", "utf-8", null);
-                }
-            }
-        });
+        dash.setWebViewClient(new DashboardClient());
         root.addView(dash, new FrameLayout.LayoutParams(-1, -1));
         dash.loadUrl(ASSET_ORIGIN + "/assets/dashboard.html");
+    }
 
-        new Thread(new Runnable() {
-            public void run() {
-                serverCfgJson = httpGet("http://dy.dygame.net/h5/resource/config/serverCfg.json");
+    class DashboardClient extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+            String url = req.getUrl().toString();
+            String prefix = ASSET_ORIGIN + "/assets/";
+            if (!url.startsWith(prefix)) return null;
+            String path = url.substring(prefix.length());
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            try {
+                InputStream in = getAssets().open(path);
+                return new WebResourceResponse(mimeOf(path), "utf-8", in);
+            } catch (Exception e) {
+                return new WebResourceResponse("text/plain", "utf-8", null);
             }
-        }).start();
+        }
 
-        uiHandler = new Handler(Looper.getMainLooper());
-        overlay = new OverlayController(this);
-        maybeAskOverlayPermission();
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { recoverDashboardRenderer(view); }
+            });
+            return true;
+        }
+    }
+
+    void recoverDashboardRenderer(WebView oldView) {
+        if (destroyed || dash != oldView) return;
+        pendingRpc.clear();
+        root.removeView(oldView);
+        try { oldView.destroy(); } catch (Exception ignored) { }
+        dash = null;
+        createDashboard();
+        restoreVisibleLayer();
+        syncBackgroundService();
     }
 
     @Override
@@ -181,6 +209,15 @@ public class MainActivity extends Activity {
             /* 权限页返回统一在 onResume 里判断并继续引导 */
             syncOverlayPermissionToDashboard();
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        appForeground = true;
+        if (overlay != null) overlay.hide();
+        resumeWebViewsForForeground();
     }
 
     void finishFileSelection(Uri[] files) {
@@ -477,7 +514,42 @@ public class MainActivity extends Activity {
         if (ser.length() == 0) ser = "ser21";
         q.append("&_ser=").append(enc(ser));
         String url = "http://dy.dygame.net/h5/index.html?" + q.substring(1);
+        bridge.launchUrl = url;
         v.loadUrl(url);
+    }
+
+    void recoverGameRenderer(GameBridge oldBridge, WebView oldView) {
+        if (destroyed || oldBridge == null || !oldBridge.isCurrent()) return;
+        String acct = oldBridge.acct;
+        String url = oldBridge.launchUrl;
+        boolean selected = acct.equals(front);
+        hubLog(acct, "error", "游戏页面渲染进程已重启，正在恢复");
+        clearRequests(oldView);
+        games.remove(acct);
+        root.removeView(oldView);
+        try { oldView.destroy(); } catch (Exception ignored) { }
+        if (url == null || url.length() == 0) {
+            hubStatus(acct, "error");
+            hubLog(acct, "error", "游戏页面恢复失败：缺少启动地址");
+            syncBackgroundService();
+            return;
+        }
+        WebView v = newWebView();
+        GameBridge bridge = new GameBridge(acct, v);
+        bridge.launchUrl = url;
+        v.addJavascriptInterface(bridge, "DyBotHostInput");
+        GameClient client = new GameClient(bridge);
+        bridge.client = client;
+        v.setWebViewClient(client);
+        games.put(acct, v);
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        if (selected) setGameForeground(v);
+        else {
+            setGameBackground(v);
+            if (dash != null) dash.bringToFront();
+        }
+        v.loadUrl(url);
+        syncBackgroundService();
     }
 
     class GameClient extends WebViewClient {
@@ -557,12 +629,18 @@ public class MainActivity extends Activity {
                 hubLog(bridge.acct, "warn", "游戏页面加载失败，将自动重试: " + err.getDescription());
             }
         }
-    }
-
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { recoverGameRenderer(bridge, view); }
+            });
+            return true;
+        }
     class GameBridge {
         final String acct;
         final WebView owner;
         String page;
+        String launchUrl;
         GameClient client;
 
         GameBridge(String acct, WebView owner) {
@@ -673,6 +751,39 @@ public class MainActivity extends Activity {
     void hideAllViews() {
         setDashboardForeground();
         for (WebView v : games.values()) setGameBackground(v);
+    }
+
+    void restoreVisibleLayer() {
+        WebView selected = front == null ? null : games.get(front);
+        if (selected == null) {
+            front = null;
+            hideAllViews();
+            return;
+        }
+        setDashboardBackground();
+        for (Map.Entry<String, WebView> e : games.entrySet()) {
+            if (e.getValue() == selected) setGameForeground(e.getValue());
+            else setGameBackground(e.getValue());
+        }
+    }
+
+    void resumeWebViewsForForeground() {
+        if (destroyed) return;
+        try {
+            if (dash != null) {
+                dash.onResume();
+                dash.resumeTimers();
+                dash.setVisibility(View.VISIBLE);
+                dash.invalidate();
+            }
+            for (WebView v : games.values()) {
+                v.onResume();
+                v.resumeTimers();
+                v.setVisibility(View.VISIBLE);
+                v.invalidate();
+            }
+            restoreVisibleLayer();
+        } catch (Exception ignored) { }
     }
 
     /* ---------------- 后台运行 / 悬浮框 ---------------- */
@@ -827,9 +938,17 @@ public class MainActivity extends Activity {
         if (uiHandler != null) {
             uiHandler.postDelayed(new Runnable() {
                 @Override public void run() {
-                    if (overlayDataPending && overlayDataRequest == request) overlayDataPending = false;
+                    if (!overlayDataPending || overlayDataRequest != request) return;
+                    overlayDataPending = false;
+                    if (!appForeground && !overlayRecoveryPending && dash != null) {
+                        overlayRecoveryPending = true;
+                        overlayDataRequest++;
+                        WebView stale = dash;
+                        recoverDashboardRenderer(stale);
+                        overlayRecoveryPending = false;
+                    }
                 }
-            }, 1500);
+            }, 8000);
         }
         dash.evaluateJavascript(
             "(function(){try{return window.__hubOverlayData?window.__hubOverlayData():'';}catch(e){return '';}})()",
@@ -929,6 +1048,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        appForeground = true;
+        resumeWebViewsForForeground();
         boolean granted = Settings.canDrawOverlays(this);
         boolean handledReturn = false;
         if (awaitingOverlayReturn) {
@@ -985,7 +1106,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
-        if (Build.VERSION.SDK_INT >= 26) w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        if (Build.VERSION.SDK_INT >= 26) w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         s.setAllowFileAccess(false);
         w.setBackgroundColor(Color.BLACK);
         return w;

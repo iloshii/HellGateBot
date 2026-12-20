@@ -121,7 +121,8 @@ public class BotService extends Service {
             if (text != null && text.length() > 0) lastText = text;
         }
         updateNotification(this, lastText);
-        return START_NOT_STICKY;
+        /* 系统因内存压力回收服务时自动重建；用户主动退出仍由 stop() / onTaskRemoved() 停止。 */
+        return START_STICKY;
     }
 
     @Override

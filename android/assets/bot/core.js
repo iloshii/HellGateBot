@@ -75,6 +75,7 @@
   var wantSkill = null;      // 待切换到的技能
   var lastSwitchAt = 0;
   var skillMiss = {};        // 技能名 -> 到期时间：面板里找不到的切换目标，短时间内不再反复尝试
+  var dungeonRestartStartStep = -1;
   var overlay = null;
   var overlayEls = {};
   var coordModeMemo = null;
@@ -302,6 +303,22 @@
         if (!coordModeMemo) coordModeMemo = settings.coordMode || "auto";
       })
       .catch(function () {});
+  }
+  function restoreDungeonStartStep() {
+    if (!farm.dungeon) return Promise.resolve();
+    var step = num(farm.dungeon.startStep, -1);
+    if (step === dungeonRestartStartStep) return Promise.resolve();
+    farm.dungeon.startStep = dungeonRestartStartStep;
+    return api("/api/accounts/" + encodeURIComponent(ACCT) + "/config", {
+      method: "PUT",
+      body: { farm: { dungeon: { startStep: dungeonRestartStartStep } } }
+    }).then(function (r) {
+      var eff = r && r.effective;
+      if (eff && eff.farm) farm = mergeFarm(farm, eff.farm);
+      log("info", "副本下一次进入已恢复起始房间配置");
+    }).catch(function (e) {
+      log("warn", "恢复副本起始房间失败：" + e.message);
+    });
   }
   function mergeFarm(base, patch) {
     var out = Object.assign({}, base);
@@ -1512,12 +1529,16 @@
         var total = dungeonTotalRuns();
         var run = dg.run || 1;
         if (run < total) {
-          dg.run = run + 1;
-          resetDungeonRound();
-          log("info", "副本[" + D.name + "] 第 " + run + "/" + total + " 次完成，继续第 " + dg.run + "/" + total + " 次");
-          return true;
+          return restoreDungeonStartStep().then(function () {
+            dg.run = run + 1;
+            resetDungeonRound();
+            log("info", "副本[" + D.name + "] 第 " + run + "/" + total + " 次完成，继续第 " + dg.run + "/" + total + " 次");
+            return true;
+          });
         }
-        return switchToPageWatchMode(D.name, Math.min(run, total)).then(function () { return true; });
+        return restoreDungeonStartStep().then(function () {
+          return switchToPageWatchMode(D.name, Math.min(run, total));
+        }).then(function () { return true; });
       });
     }
     var exits = st.exits || [];
@@ -1531,6 +1552,8 @@
   /* 背包：物品 → 最后一页 → 往前翻找关键词 → 点它 → 使用 → 返回游戏 */
   function useItemFromBag(keyword) {
     var failure = "背包里没找到「" + keyword + "」";
+    var attempt = 0;
+    var maxAttempts = 3;
     function first(list) {
       for (var i = 0; i < list.length; i++) if (hasLabel(list[i])) return list[i];
       return null;
@@ -1605,25 +1628,36 @@
       if (!pages.length) return false;
       return gotoPageNo(pages.shift()).then(function (sent) { return sent && scanBack(pages); });
     }
-    var epoch = pauseEpoch;
-    return (hasLabel("物品") ? clickLabel("物品").then(function (sent) {
-      return sent ? sleep(800).then(function () { return true; }) : false;
-    }) : Promise.resolve(true)).then(function (opened) {
-      if (!opened || !canClick() || pauseEpoch !== epoch) return false;
-      var pages = pageNums().sort(function (a, b) { return b - a; });
-      if (!pages.length) return scanBack([]);
-      return gotoPageNo(pages.shift()).then(function (sent) { return sent && scanBack(pages); });
-    }).then(function (used) {
-      if (pauseEpoch !== epoch || !canClick()) return !!used;
-      var back = first(["返回游戏", "返回", "关闭"]);
-      return (back ? clickLabel(back) : Promise.resolve()).then(function () {
-        if (!used && canClick() && pauseEpoch === epoch) {
-          pauseLocally();
-          log("warn", failure + "，暂停副本");
-        }
-        return !!used;
+    function attemptUse() {
+      failure = "背包里没找到「" + keyword + "」";
+      var epoch = pauseEpoch;
+      return (hasLabel("物品") ? clickLabel("物品").then(function (sent) {
+        return sent ? sleep(800).then(function () { return true; }) : false;
+      }) : Promise.resolve(true)).then(function (opened) {
+        if (!opened || !canClick() || pauseEpoch !== epoch) return false;
+        var pages = pageNums().sort(function (a, b) { return b - a; });
+        if (!pages.length) return scanBack([]);
+        return gotoPageNo(pages.shift()).then(function (sent) { return sent && scanBack(pages); });
+      }).then(function (used) {
+        if (pauseEpoch !== epoch || !canClick()) return !!used;
+        var back = first(["返回游戏", "返回", "关闭"]);
+        return (back ? clickLabel(back) : Promise.resolve()).then(function () { return !!used; });
       });
-    });
+    }
+    function retry() {
+      attempt++;
+      return attemptUse().then(function (used) {
+        if (used || !canClick()) return used;
+        if (attempt < maxAttempts) {
+          log("warn", "合成未确认，第 " + attempt + "/" + maxAttempts + " 次失败，准备重试：" + failure);
+          return sleep(700).then(retry);
+        }
+        pauseLocally();
+        log("warn", failure + "，已重试 " + maxAttempts + " 次，暂停副本");
+        return false;
+      });
+    }
+    return retry();
   }
 
 
