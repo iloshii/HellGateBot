@@ -1,6 +1,6 @@
 {
   "name": "dygame-bot",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "description": "地狱之门 H5 多账号挂机桌面端",
   "main": "main.js",

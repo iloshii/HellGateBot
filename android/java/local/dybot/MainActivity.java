@@ -227,9 +227,10 @@ public class MainActivity extends Activity {
                     WebView v = games.get(acct);
                     if (v == null) return;
                     front = acct;
-                    dash.setVisibility(View.GONE);
+                    setDashboardBackground();
                     for (Map.Entry<String, WebView> e : games.entrySet()) {
-                        e.getValue().setVisibility(e.getKey().equals(acct) ? View.VISIBLE : View.GONE);
+                        if (e.getKey().equals(acct)) setGameForeground(e.getValue());
+                        else setGameBackground(e.getValue());
                     }
                 }
             });
@@ -459,7 +460,8 @@ public class MainActivity extends Activity {
         v.setWebViewClient(client);
         games.put(acct, v);
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
-        v.setVisibility(View.GONE);
+        setGameBackground(v);
+        dash.bringToFront();
         syncBackgroundService();
 
         StringBuilder q = new StringBuilder();
@@ -630,9 +632,43 @@ public class MainActivity extends Activity {
         });
     }
 
-    void hideAllViews() {
+    void setDashboardForeground() {
         dash.setVisibility(View.VISIBLE);
-        for (WebView v : games.values()) v.setVisibility(View.GONE);
+        dash.setAlpha(1f);
+        dash.setClickable(true);
+        dash.setFocusable(true);
+        dash.setFocusableInTouchMode(true);
+        dash.bringToFront();
+    }
+
+    void setDashboardBackground() {
+        dash.setVisibility(View.VISIBLE);
+        dash.setAlpha(0f);
+        dash.setClickable(false);
+        dash.setFocusable(false);
+        dash.setFocusableInTouchMode(false);
+    }
+
+    void setGameForeground(WebView v) {
+        v.setVisibility(View.VISIBLE);
+        v.setAlpha(1f);
+        v.setClickable(true);
+        v.setFocusable(true);
+        v.setFocusableInTouchMode(true);
+        v.bringToFront();
+    }
+
+    void setGameBackground(WebView v) {
+        v.setVisibility(View.VISIBLE);
+        v.setAlpha(0f);
+        v.setClickable(false);
+        v.setFocusable(false);
+        v.setFocusableInTouchMode(false);
+    }
+
+    void hideAllViews() {
+        setDashboardForeground();
+        for (WebView v : games.values()) setGameBackground(v);
     }
 
     /* ---------------- 后台运行 / 悬浮框 ---------------- */

@@ -3170,9 +3170,12 @@
               }
               return api("/api/accounts/" + encodeURIComponent(id) + "/config", { method: "PUT", body: { farm: patch } });
             })
-            .then(function () {
-              INSPECTOR_CFG.config = null;
+            .then(function (nextCfg) {
+              INSPECTOR_CFG.config = nextCfg;
+              INSPECTOR_CFG.version = nextCfg && nextCfg.version !== undefined ? Number(nextCfg.version) : INSPECTOR_CFG.version;
+              INSPECTOR_CFG.loading = false;
               toast("设置已更新");
+              renderInspector(a);
               renderTab();
             })
         );
