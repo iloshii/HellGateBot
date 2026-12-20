@@ -636,6 +636,7 @@ public class MainActivity extends Activity {
             });
             return true;
         }
+    }
     class GameBridge {
         final String acct;
         final WebView owner;
