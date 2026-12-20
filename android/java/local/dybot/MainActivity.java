@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     static final int REQ_NOTIFY = 3;
     static final int REQ_BATTERY = 4;
     static final int BACKGROUND_PROBE_TIMEOUT_MS = 8000;
+    static final int OVERLAY_TICK_MS = 3000;
     static final int BACKGROUND_HEARTBEAT_TIMEOUT_MS = 15000;
     static final int RPC_TIMEOUT_MS = 8000;
     static final String PREFS = "dybot_prefs";
@@ -104,12 +105,16 @@ public class MainActivity extends Activity {
                 tickerRunning = false;
                 return;
             }
-            if (!appForeground) pumpGameWebViews();
-            if (!appForeground) fetchOverlayData();
+            if (appForeground) {
+                tickerRunning = false;
+                return;
+            }
+            pumpGameWebViews();
+            fetchOverlayData();
             boolean keep = (overlay != null && overlay.isShowing()) || BotService.isRunning()
                 || !games.isEmpty() || !starting.isEmpty();
             if (keep) {
-                if (uiHandler != null) uiHandler.postDelayed(this, 1000);
+                if (uiHandler != null) uiHandler.postDelayed(this, OVERLAY_TICK_MS);
             } else {
                 tickerRunning = false;
             }
@@ -532,11 +537,15 @@ public class MainActivity extends Activity {
     }
 
     void recoverGameRenderer(GameBridge oldBridge, WebView oldView) {
+        recoverGameRenderer(oldBridge, oldView, "游戏页面渲染进程已重启，正在恢复");
+    }
+
+    void recoverGameRenderer(GameBridge oldBridge, WebView oldView, String message) {
         if (destroyed || oldBridge == null || !oldBridge.isCurrent()) return;
         String acct = oldBridge.acct;
         String url = oldBridge.launchUrl;
         boolean selected = acct.equals(front);
-        hubLog(acct, "error", "游戏页面渲染进程已重启，正在恢复");
+        hubLog(acct, "warn", message);
         clearRequests(oldView);
         games.remove(acct);
         root.removeView(oldView);
@@ -567,7 +576,7 @@ public class MainActivity extends Activity {
     }
 
     class GameClient extends WebViewClient {
-        static final int LOAD_TIMEOUT_MS = 5000;
+        static final int LOAD_TIMEOUT_MS = 15000;
         static final int MAX_REFRESHES = 3;
         final GameBridge bridge;
         final Handler loadHandler = new Handler(Looper.getMainLooper());
@@ -582,15 +591,18 @@ public class MainActivity extends Activity {
             if (loadTimeout != null) loadHandler.removeCallbacks(loadTimeout);
             loadTimeout = new Runnable() {
                 @Override public void run() {
+                    loadTimeout = null;
                     if (!bridge.isCurrent() || pageReady) return;
                     if (refreshes >= MAX_REFRESHES) {
-                        hubStatus(bridge.acct, "error");
-                        hubLog(bridge.acct, "error", "游戏页面连续 3 次刷新后仍未就绪，请检查网络");
+                        refreshes = 0;
+                        hubStatus(bridge.acct, "starting");
+                        hubLog(bridge.acct, "warn", "游戏页面多次刷新仍未就绪，正在重建 WebView");
+                        recoverGameRenderer(bridge, bridge.owner, "游戏页面多次刷新仍未就绪，正在重建 WebView");
                         return;
                     }
                     refreshes++;
                     hubStatus(bridge.acct, "starting");
-                    hubLog(bridge.acct, "warn", "游戏页面 5 秒未就绪，自动刷新（第 " + refreshes + "/" + MAX_REFRESHES + " 次）");
+                    hubLog(bridge.acct, "warn", "游戏页面 15 秒未就绪，自动刷新（第 " + refreshes + "/" + MAX_REFRESHES + " 次）");
                     bridge.owner.reload();
                 }
             };
@@ -993,10 +1005,11 @@ public class MainActivity extends Activity {
                 recoverStalledGame(bridge, v, "后台游戏页面探针无响应，正在重建 WebView");
                 continue;
             }
-            if (bridge == null || bridge.client == null || !bridge.client.pageReady) continue;
+            if (bridge == null || bridge.client == null) continue;
             try {
                 v.onResume();
                 v.resumeTimers();
+                if (!bridge.client.pageReady) continue;
                 bridge.backgroundProbePending = true;
                 bridge.backgroundProbeAt = now;
                 v.evaluateJavascript(js, new ValueCallback<String>() {

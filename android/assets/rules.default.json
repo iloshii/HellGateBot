@@ -56,6 +56,11 @@
   },
   "settings": {
     "loopTickMs": 800,
+    "monitorTickMs": 3000,
+    "statePostMs": 2000,
+    "controlPollMs": 3000,
+    "logFlushMs": 3000,
+    "overlayUpdateMs": 3000,
     "minActionMs": 250,
     "jitterMs": 150,
     "maxActionsPerMin": 120,

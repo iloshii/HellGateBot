@@ -3365,7 +3365,7 @@
   timer = setInterval(function () {
     refresh().catch(function () {});
     pollLogs();
-  }, 1000);
+  }, 3000);
   refresh().then(function () { pollLogs(); }).catch(function (e) {
     $("#summary").textContent = "连接失败";
     $("#acclist").innerHTML = '<div class="loading-state error"><span>连接控制台失败：' + esc(e.message) + "</span></div>";
