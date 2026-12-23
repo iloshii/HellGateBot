@@ -11,10 +11,10 @@
   var DEFAULT_SETTINGS = {
     loopTickMs: 800,
     monitorTickMs: 3000,
-    statePostMs: 2000,
-    controlPollMs: 3000,
-    logFlushMs: 3000,
-    overlayUpdateMs: 3000,
+    statePostMs: 500,
+    controlPollMs: 1000,
+    logFlushMs: 1000,
+    overlayUpdateMs: 1000,
     minActionMs: 250,
     jitterMs: 150,
     maxActionsPerMin: 120,
@@ -297,7 +297,7 @@
   /* ---------------- 上报 ---------------- */
   function postState(st) {
     var now = Date.now();
-    if (now - lastPostAt < num(settings.statePostMs, 2000)) return;
+    if (now - lastPostAt < num(settings.statePostMs, 500)) return;
     lastPostAt = now;
     api("/api/state", { method: "POST", body: st }).catch(function () {});
   }
@@ -2159,11 +2159,11 @@
         } catch (e) {}
         pollControl();
         log("info", "机器人已启动 " + ACCT + " @ " + location.origin);
-        setInterval(pollControl, num(settings.controlPollMs, 3000));
-        setInterval(flushLogs, num(settings.logFlushMs, 3000));
+        setInterval(pollControl, num(settings.controlPollMs, 1000));
+        setInterval(flushLogs, num(settings.logFlushMs, 1000));
         setInterval(function () {
           if (lastState && active()) updateOverlay(lastState);
-        }, num(settings.overlayUpdateMs, 3000));
+        }, num(settings.overlayUpdateMs, 1000));
         (function loop() {
           var running = active() && farm.enabled !== false;
           var fallback = running ? 800 : 3000;

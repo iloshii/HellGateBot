@@ -78,9 +78,10 @@
       if ((m = RE_SELF_HP.exec(line))) {
         out.battle.selfHp = Number(m[1]); out.battle.selfMaxHp = Number(m[2]);
       } else if ((m = RE_SELF_MP.exec(line))) {
-        out.battle.selfMp = Number(m[1]); out.battle.selfMaxMp = Number(m[2]);
+        /* 宠物行也有「魔x/y」，自己的在最前，取第一个 */
+        if (out.battle.selfMp === null) { out.battle.selfMp = Number(m[1]); out.battle.selfMaxMp = Number(m[2]); }
       } else if ((m = RE_ENEMY.exec(line))) {
-        if (m[1] !== "己") {
+        if (m[1] !== "己" && m[1] !== "宠") {
           out.battle.enemyName = m[1];
           out.battle.enemyHp = Number(m[2]);
           out.battle.enemyMaxHp = Number(m[3]);

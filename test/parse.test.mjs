@@ -21,6 +21,21 @@ test("战斗界面解析", () => {
   assert.deepEqual(s.drops, []);
 });
 
+test("宠物魔力行不覆盖自身魔力", () => {
+  const s = parseLines([
+    "[己]命18991/43519", "+", "魔43234/43234", "+", "神力5",
+    "[宠]命4336/4336", "+", "魔4310/4310", "+"
+  ]);
+  assert.equal(s.battle.selfMp, 43234);
+  assert.equal(s.battle.selfMaxMp, 43234);
+});
+
+test("宠物行不算敌人", () => {
+  const s = parseLines(["[己]命100/100", "魔50/50", "[宠]命4336/4336", "魔4310/4310"]);
+  assert.equal(s.battle.enemyName, null);
+  assert.equal(s.battle.enemyHp, null);
+});
+
 test("房间界面解析：房间 / 怪物计数 / 掉落", () => {
   const lines = ["你站在「石牢三」", "遇到", "◆石人", "×20", "发现", "小瓶生命药水", "察看"];
   const s = parseLines(lines);

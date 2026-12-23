@@ -749,7 +749,8 @@
   .status-meter .bar { height: 7px; background: rgba(255,255,255,.07); }
   .status-meter .bar > div { background: linear-gradient(90deg, #53d883, #9cf4b8); }
   .status-meter.mp .bar > div { background: linear-gradient(90deg, #628aff, #7dc7ff); }
-  .status-mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 15px; }
+  .status-meter.enemy .bar > div { background: linear-gradient(90deg, #ff6b6b, #ffa76b); }
+  .status-mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
   .status-mini { padding: 9px 10px; border-radius: 11px; background: rgba(255,255,255,.04); min-width: 0; }
   .status-mini span { display: block; color: var(--muted); font-size: 9px; }
   .status-mini strong { display: block; margin-top: 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1590,6 +1591,13 @@
     }
     ["hp", "hpMax", "mp", "mpMax", "level", "exp", "gold"].forEach(function (k) { take(h.stats, s0, k); });
     ["selfHp", "selfMaxHp", "selfMp", "selfMaxMp", "enemyName", "enemyHp", "enemyMaxHp", "prepared"].forEach(function (k) { take(h.battle, b0, k); });
+    var battleSeen = (b0.enemyName !== null && b0.enemyName !== undefined && b0.enemyName !== "") ||
+      (b0.selfHp !== null && b0.selfHp !== undefined) || (b0.selfMp !== null && b0.selfMp !== undefined) ||
+      (b0.prepared !== null && b0.prepared !== undefined && b0.prepared !== "");
+    if (!battleSeen && (raw.battle || raw.room || raw.panel || raw.modal)) {
+      /* 明确不在战斗画面：清掉上一场目标，避免进回房间后还显示旧怪 */
+      h.battle.enemyName = null; h.battle.enemyHp = null; h.battle.enemyMaxHp = null;
+    }
     if (raw.room) {
       /* 进新房间先清掉上一间的掉落/怪物；房间画面每次上报都是当前房间的完整列表 */
       if (h.room !== raw.room) { h.drops = []; h.monsters = []; }
@@ -1961,7 +1969,7 @@
       return;
     }
     box.innerHTML = ACCTS.map(function (a) {
-      var st = a.state || {};
+      var st = stickyState(a).st;
       var hp = pctOf(a);
       var room = st.room || (st.panel ? "面板:" + st.panel : "—");
       var paused = a.status === "running" && st.run === false;
@@ -2017,7 +2025,7 @@
       ["enabled", "pickup", "potions"].forEach(function (x) { setInspectorSwitch(x, false); });
       return;
     }
-    var st = a.state || {};
+    var st = stickyState(a).st;
     var statusText = a.status === "running" ? (st.run === false ? "已暂停" : "运行中") : (a.status || "已停止");
     $("#toggle-current").textContent = st.run === false ? "继续当前" : "暂停当前";
     $("#inspector-status").textContent = statusText;
@@ -2095,6 +2103,8 @@
     var mp = b.selfMp !== null && b.selfMaxMp ? Math.round((b.selfMp / b.selfMaxMp) * 100) : s.mp !== null && s.mpMax ? Math.round((s.mp / s.mpMax) * 100) : null;
     var hpText = b.selfHp !== null && b.selfMaxHp ? b.selfHp + "/" + b.selfMaxHp : s.hp !== null && s.hpMax ? s.hp + "/" + s.hpMax : "—";
     var mpText = b.selfMp !== null && b.selfMaxMp ? b.selfMp + "/" + b.selfMaxMp : s.mp !== null && s.mpMax ? s.mp + "/" + s.mpMax : "—";
+    var enemyHpPct = b.enemyHp !== null && b.enemyMaxHp ? Math.round((b.enemyHp / b.enemyMaxHp) * 100) : null;
+    var enemyHpText = b.enemyHp !== null && b.enemyMaxHp ? b.enemyHp + "/" + b.enemyMaxHp : "—";
     var pc = st.pickupCounts || {};
     var pickupNames = Object.keys(pc).sort(function (x, y) { return pc[y] - pc[x]; });
     var pickupTotal = pickupNames.reduce(function (n, k) { return n + (pc[k] || 0); }, 0);
@@ -2167,7 +2177,7 @@
       '</div>' +
       '<div class="card status-route status-wide"><div class="status-route-head"><div><b>' + (dgActive ? "副本路线" : "挂机路线") + '</b><span style="display:block;margin-top:5px">' + esc(dgActive ? dgDef.name + " · 第 " + dgTimes + " 次" : (farmCfg.routeMode === "stay" || !route.length ? "不移动" : (farmCfg.routeMode === "once" || farmCfg.routeMode === "normal" ? "普通模式" : "循环模式")) + " · " + (farmCfg.attackMode === "single" ? "单体攻击" : "群攻优先")) + '</span></div><span>' + esc(dgActive ? (dgStepTotal ? "第 " + Math.min(Math.max(dgStep + 1, 1), dgStepTotal) + " / " + dgStepTotal + " 步" : "副本模式") : (routeTotal ? "路线 " + Math.min(routeIndex + 1, routeTotal) + " / " + routeTotal : a.status)) + '</span></div><div class="route-track">' + routeHtml + '</div><div class="route-footer"><span>当前 <strong>' + esc(st.room || "—") + '</strong></span><span>下一步 <strong>' + esc(dgActive ? (routeItems[1] || "自动判断") : (route.length ? (route[routeIndex % route.length] || "自动判断") : "停留")) + '</strong></span></div></div>' +
       '<div class="card status-drops status-wide"><div class="status-card-head"><b>拾取物品</b><span>累计 ' + esc(pickupTotal) + ' 件 · ' + esc(pickupNames.length) + ' 种</span></div><div class="status-drops-list">' + dropHtml + '</div></div>' +
-      '<div class="status-two"><div class="card status-battle"><div class="status-card-head"><b>战斗状态</b><span>' + esc(b.enemyName || "未进入战斗") + '</span></div><div class="status-meter"><div class="status-meter-top"><span>生命</span><strong>' + esc(hpText) + '</strong></div><div class="bar"><div style="width:' + (hp || 0) + '%"></div></div></div><div class="status-meter mp"><div class="status-meter-top"><span>魔力</span><strong>' + esc(mpText) + '</strong></div><div class="bar"><div style="width:' + (mp || 0) + '%"></div></div></div><div class="status-mini-grid"><div class="status-mini"><span>当前目标</span><strong>' + esc(b.enemyName || "—") + '</strong></div><div class="status-mini"><span>弹层</span><strong>' + esc(st.modal || "—") + '</strong></div></div></div>' +
+      '<div class="status-two"><div class="card status-battle"><div class="status-card-head"><b>战斗状态</b><span>' + esc(b.enemyName || "未进入战斗") + '</span></div><div class="status-meter"><div class="status-meter-top"><span>生命</span><strong>' + esc(hpText) + '</strong></div><div class="bar"><div style="width:' + (hp || 0) + '%"></div></div></div><div class="status-meter mp"><div class="status-meter-top"><span>魔力</span><strong>' + esc(mpText) + '</strong></div><div class="bar"><div style="width:' + (mp || 0) + '%"></div></div></div><div class="status-meter enemy"><div class="status-meter-top"><span>目标血量</span><strong>' + esc(enemyHpText) + '</strong></div><div class="bar"><div style="width:' + (enemyHpPct || 0) + '%"></div></div></div><div class="status-mini-grid"><div class="status-mini"><span>当前目标</span><strong>' + esc(b.enemyName || "—") + '</strong></div><div class="status-mini"><span>释放技能</span><strong>' + esc(b.prepared ? "【" + b.prepared + "】" : "—") + '</strong></div></div></div>' +
       '<div class="card status-activity"><div class="status-card-head"><b>最近活动</b><span>实时日志</span></div>' + activityHtml + '</div></div>';
     var nextDropList = body.querySelector(".status-drops-list");
     if (nextDropList) nextDropList.scrollTop = prevDropScroll;
@@ -3183,8 +3193,9 @@
         );
       }
       case "clearlog":
+        /* 保留已读序号，否则轮询会以 since=0 把服务端历史日志重新拉回来 */
+        logBuf.forEach(function (e) { if (e && Number(e.seq) > logSince) logSince = Number(e.seq); });
         logBuf = [];
-        logSince = 0;
         renderLogs();
         return;
     }
@@ -3362,10 +3373,16 @@
   $("#acclist").innerHTML = loadingHtml("正在加载账号…");
   $("#logs").innerHTML = loadingHtml("正在加载日志…");
   setTabLoading("正在连接控制台…");
-  timer = setInterval(function () {
+  function pollNow() {
     refresh().catch(function () {});
     pollLogs();
-  }, 3000);
+  }
+  timer = setInterval(pollNow, 1000);
+  /* 窗口被遮挡/最小化后恢复时立即刷新，不等下一次定时器 */
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) pollNow();
+  });
+  window.addEventListener("focus", pollNow);
   refresh().then(function () { pollLogs(); }).catch(function (e) {
     $("#summary").textContent = "连接失败";
     $("#acclist").innerHTML = '<div class="loading-state error"><span>连接控制台失败：' + esc(e.message) + "</span></div>";

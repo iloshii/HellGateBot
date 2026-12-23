@@ -11,8 +11,6 @@
   var profiles = [];
   var selectedId = null;
   var states = {};   /* id -> {state,lastSeen,status} */
-  var picked = {};   /* id -> { counts, log } 跨页面重启累计 */
-  var K_PICK = "dybot.picked";
   var logs = {};     /* id -> [{seq,t,level,msg}] */
   var logSeq = 0;
   var versions = {};
@@ -42,15 +40,8 @@
   function load() {
     var a = loadSaved(K_ACC, function (data) { return isObj(data) && records(data.accounts); });
     var p = loadSaved(K_PRO, function (data) { return isObj(data) && records(data.profiles); });
-    var k = loadSaved(K_PICK, function (data) {
-      return isObj(data) && Object.keys(data).every(function (id) {
-        var item = data[id];
-        return isObj(item) && isObj(item.counts) && Array.isArray(item.log) && item.log.every(isObj);
-      });
-    });
     if (a) { accounts = a.accounts; selectedId = a.selectedId || null; }
     if (p) profiles = p.profiles;
-    if (k) picked = k;
     return !!a;
   }
   function saveAcc(next) { localStorage.setItem(K_ACC, JSON.stringify({ accounts: next || accounts, selectedId: selectedId })); }
@@ -61,29 +52,6 @@
     accounts = next;
   }
 
-  function mergePickups(id, st) {
-    if (!st || !Array.isArray(st.pickups) || !st.pickups.length) return;
-    var cur = picked[id] || { counts: {}, log: [] };
-    var seen = Object.create(null);
-    cur.log.forEach(function (x) { seen[String(x.t) + "|" + x.name] = 1; });
-    var added = false;
-    st.pickups.forEach(function (x) {
-      if (!x || !x.name || !isFinite(x.t)) return;
-      var key = String(x.t) + "|" + x.name;
-      if (seen[key]) return;
-      seen[key] = 1;
-      if (!added) cur = { counts: Object.assign(Object.create(null), cur.counts), log: cur.log.slice() };
-      cur.log.push({ t: x.t, name: x.name });
-      cur.counts[x.name] = (cur.counts[x.name] || 0) + 1;
-      added = true;
-    });
-    if (!added) return;
-    if (cur.log.length > 500) cur.log.splice(0, cur.log.length - 500);
-    var next = Object.assign(Object.create(null), picked);
-    next[id] = cur;
-    localStorage.setItem(K_PICK, JSON.stringify(next));
-    picked = next;
-  }
   function savePro() { localStorage.setItem(K_PRO, JSON.stringify({ profiles: profiles })); }
 
   function ensureDefaults() {
@@ -166,11 +134,7 @@
   }
   function view(a) {
     var s = states[a.id] || {};
-    var stBase = s.state || null;
-    var agg = picked[a.id];
-    var stView = stBase
-      ? Object.assign({}, stBase, agg ? { pickups: agg.log.slice(-100), pickupCounts: agg.counts } : {})
-      : (agg ? { pickups: agg.log.slice(-100), pickupCounts: agg.counts } : null);
+    var stView = s.state || null;
     return {
       id: a.id, label: a.label, ser: a.ser, serverName: serName(a.ser) || a.ser || "", enabled: !!a.enabled, headless: !!a.headless,
       profileId: a.profileId, status: status(a.id), state: stView,
@@ -267,7 +231,6 @@
       var a2 = accountById(acct);
       if (!a2) return err(404, "unknown account");
       if (method === "POST") {
-        mergePickups(acct, body);
         states[acct] = states[acct] || {};
         states[acct].state = body || {};
         states[acct].lastSeen = Date.now();
@@ -496,21 +459,18 @@
       var action = body && body.action;
       if (action === "pause" || action === "resume") { setRun(a9, action === "resume"); return ok(true); }
       if (action === "start") {
-        delete picked[a9.id];
         updateAccount(a9, { enabled: true });
         states[a9.id] = { status: "starting" };
         native("startGame", JSON.stringify({ id: a9.id, label: a9.label, uid: a9.uid, pwd: a9.pwd, ser: a9.ser, url: a9.url, serverName: a9.serverName }));
         return ok(true);
       }
       if (action === "stop") {
-        delete picked[a9.id];
         updateAccount(a9, { enabled: false });
         states[a9.id] = { status: "stopped" };
         native("stopGame", a9.id);
         return ok(true);
       }
       if (action === "restart") {
-        delete picked[a9.id];
         updateAccount(a9, { enabled: true });
         native("stopGame", a9.id);
         states[a9.id] = { status: "starting" };
@@ -686,10 +646,10 @@
       var hasBattleMp = b.selfMp !== null && b.selfMp !== undefined && isFinite(b.selfMp);
       var mp = hasBattleMp ? b.selfMp : (stats.mp !== null && stats.mp !== undefined && isFinite(stats.mp) ? stats.mp : null);
       var mpMax = hasBattleMp && b.selfMaxMp ? b.selfMaxMp : stats.mpMax;
-      var pick = picked[a.id];
+      var pc = st.pickupCounts;
       var pickupTotal = 0;
-      if (pick && pick.counts) {
-        Object.keys(pick.counts).forEach(function (k) { pickupTotal += num(pick.counts[k], 0); });
+      if (pc && typeof pc === "object") {
+        Object.keys(pc).forEach(function (k) { pickupTotal += num(pc[k], 0); });
       }
       var lg = logs[a.id];
       var lastLog = lg && lg.length ? lg[lg.length - 1] : null;

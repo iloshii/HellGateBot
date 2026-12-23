@@ -55,7 +55,8 @@ function createDashboard() {
     height: 720,
     title: "地狱之门挂机控制台",
     backgroundColor: "#0f1115",
-    webPreferences: { contextIsolation: true, nodeIntegration: false }
+    /* 被游戏窗口遮挡/最小化时仍按 1s 轮询，避免面板冻结到切账号才刷新 */
+    webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   dashboardWin.removeMenu();
   dashboardWin.loadURL(hub.url + "/dashboard.html");

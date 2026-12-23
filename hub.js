@@ -132,48 +132,6 @@ function startHub(opts) {
 
   const status = new Map(); // id -> stopped|starting|running|error
   const states = new Map(); // id -> last bot state
-  const picked = new Map(); // id -> { counts, log } 跨页面重启累计
-  const picksFile = path.join(dataDir, "pickups.json");
-  let picksSaveTimer = null;
-  (function loadPicks() {
-    try {
-      const j = loadJsonSync(picksFile, null);
-      if (j && typeof j === "object") {
-        for (const k of Object.keys(j)) {
-          const v = j[k];
-          if (v && typeof v === "object" && v.log && v.counts) picked.set(k, v);
-        }
-      }
-    } catch (e) { /* 忽略损坏文件 */ }
-  })();
-  function savePicksSoon() {
-    if (picksSaveTimer) return;
-    picksSaveTimer = setTimeout(() => {
-      picksSaveTimer = null;
-      const obj = {};
-      for (const [k, v] of picked) obj[k] = v;
-      try { persist({ file: picksFile, data: obj }); } catch {}
-    }, 3000);
-  }
-  function mergePickups(id, st) {
-    if (!st || !Array.isArray(st.pickups) || !st.pickups.length) return;
-    const cur = picked.get(id) || { counts: {}, log: [] };
-    const seen = new Set(cur.log.map((x) => String(x.t) + "|" + x.name));
-    let added = false;
-    for (const x of st.pickups) {
-      if (!x || !x.name || !isFinite(x.t)) continue;
-      const key = String(x.t) + "|" + x.name;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      cur.log.push({ t: x.t, name: x.name });
-      cur.counts[x.name] = (cur.counts[x.name] || 0) + 1;
-      added = true;
-    }
-    if (!added) return;
-    if (cur.log.length > 500) cur.log.splice(0, cur.log.length - 500);
-    picked.set(id, cur);
-    savePicksSoon();
-  }
   const lastSeen = new Map();
   const versions = new Map();
   const controls = new Map(); // id -> {run, reloadPage, resumeVersion}
@@ -433,11 +391,7 @@ function startHub(opts) {
 
   /* ---------- 账号输出 ---------- */
   function accountView(a) {
-    const st0 = states.get(a.id) || null;
-    const agg = picked.get(a.id);
-    const st = st0
-      ? Object.assign({}, st0, agg ? { pickups: agg.log.slice(-100), pickupCounts: agg.counts } : {})
-      : (agg ? { pickups: agg.log.slice(-100), pickupCounts: agg.counts } : null);
+    const st = states.get(a.id) || null;
     return {
       id: a.id,
       label: a.label,
@@ -622,7 +576,6 @@ function startHub(opts) {
       if (method === "POST") {
         if (!isObj(body)) return send(res, 400, { error: "object body required" });
         states.set(a.id, body);
-        mergePickups(a.id, body);
         lastSeen.set(a.id, Date.now());
         return send(res, 200, { ok: true });
       }
@@ -1090,7 +1043,6 @@ function startHub(opts) {
           status.set(id, s);
           if (s === "stopped") {
             states.delete(id);
-            picked.delete(id);
             visibles.set(id, false);
           }
         },

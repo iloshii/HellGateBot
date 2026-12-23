@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 /* Android 版 hub 跑在仪表盘 WebView 里，这里用最小 shim 在 Node 里验证接口语义 */
 function makeHub(native, store = new Map(), setItem = (key, value) => store.set(key, String(value)), seedAccounts = true) {
-  if (seedAccounts && !store.has("dybot.accounts") && !store.has("dybot.profiles") && !store.has("dybot.picked")) {
+  if (seedAccounts && !store.has("dybot.accounts") && !store.has("dybot.profiles")) {
     store.set("dybot.accounts", JSON.stringify({ accounts: [{
       id: "acc1", label: "测试账号", uid: "", pwd: "", ser: "ser21",
       enabled: false, headless: true, profileId: "default", overrides: {}, run: true
@@ -127,7 +127,8 @@ test("安卓悬浮框：状态快照汇总运行/暂停/启动数据与账号详
     battle: { enemyName: "毒狼", selfHp: 40, selfMaxHp: 100, selfMp: 15, selfMaxMp: 60 },
     stats: { hp: 90, hpMax: 100, mp: 30, mpMax: 60 },
     run: true,
-    pickups: [{ t: 1, name: "光明之印碎片" }]
+    pickups: [{ t: 1, name: "光明之印碎片" }],
+    pickupCounts: { "光明之印碎片": 1 }
   });
   await rpc("acc1", "POST", "/api/log", [
     { level: "info", msg: "点击怪物" },
@@ -399,8 +400,8 @@ test("安卓控制：每次显式恢复递增本账号序号，暂停和配置�
     { ok: true, run: true, resumeVersion: 4 });
 });
 
-test("安卓存储：损坏存档保留原文，写失败的拾取记录可以重试", async () => {
-  for (const [key, raw] of [["dybot.accounts", "["], ["dybot.profiles", '{"profiles":{}}'], ["dybot.picked", '{"acc1":{"counts":{},"log":null}}']]) {
+test("安卓存储：损坏存档保留原文，状态上报不写本地存储", async () => {
+  for (const [key, raw] of [["dybot.accounts", "["], ["dybot.profiles", '{"profiles":{}}']]) {
     const store = new Map([[key, raw]]);
     const { w, rpc } = makeGameHub(store);
     await assert.rejects(w.__hubApi("/api/accounts"), new RegExp(key));
@@ -417,15 +418,10 @@ test("安卓存储：损坏存档保留原文，写失败的拾取记录可以�
     store.set(key, raw);
   });
   await w.__hubReady;
-  const sample = { pickups: [{ t: 1, name: "道具" }] };
+  const sample = { pickups: [{ t: 1, name: "道具" }], pickupCounts: { "道具": 1 } };
   rejectWrite = true;
-  assert.deepEqual(await rpc("acc1", "POST", "/api/state", sample), { ok: false, body: { error: "storage full" } });
-  assert.equal((await rpc("acc1", "GET", "/api/state")).body, null);
-  assert.equal((await rpc("acc1", "POST", "/api/self/control", { action: "resume" })).ok, false);
-  assert.equal((await rpc("acc1", "GET", "/api/control")).body.resumeVersion, 0);
-  rejectWrite = false;
   assert.equal((await rpc("acc1", "POST", "/api/state", sample)).ok, true);
-  assert.equal((await rpc("acc1", "POST", "/api/state", sample)).ok, true);
+  assert.equal((await rpc("acc1", "GET", "/api/state")).body.pickupCounts["道具"], 1);
   assert.equal((await w.__hubApi("/api/accounts"))[0].state.pickupCounts["道具"], 1);
 });
 
