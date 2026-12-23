@@ -351,7 +351,7 @@
   .card > * + * { margin-top: 8px; }
   .card > b { display: block; font-size: 14px; font-weight: 650; }
   .card.rule { border-left: 3px solid rgba(91, 140, 255, .55); }
-  #rules-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  #rules-list { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
   .rowline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .f { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
@@ -368,6 +368,37 @@
   .sec { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
   .sec > * + * { margin-top: 8px; }
   .sech { font-size: 12px; font-weight: 650; color: var(--text); letter-spacing: .03em; }
+  /* ---------- rules editor ---------- */
+  .rule-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .rule-title { font-size: 14px; }
+  .rule-head .c { margin: 0; }
+  .rule-section { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: rgba(148, 163, 184, .035); }
+  .rule-section > * + * { margin-top: 8px; }
+  .rule-section-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .rule-section-head b { font-size: 12px; color: var(--text); }
+  .rule-section-head span { font-size: 11px; color: var(--muted); }
+  .rule-section .f > span em { font-style: normal; font-size: 11px; color: #6f7c90; }
+  .rule-once { align-self: end; min-height: 34px; margin: 0; }
+  .rule-hint { font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .rule-adv { border: 1px dashed var(--border); border-radius: 10px; background: rgba(148, 163, 184, .025); padding: 0 10px; }
+  .rule-adv > summary { cursor: pointer; padding: 7px 0; font-size: 12px; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; user-select: none; }
+  .rule-adv > summary::-webkit-details-marker { display: none; }
+  .rule-adv > summary::before { content: "▸"; font-size: 10px; }
+  .rule-adv[open] > summary::before { content: "▾"; }
+  .rule-adv > summary:hover { color: var(--text); }
+  .adv-body { display: flex; flex-direction: column; gap: 12px; padding: 2px 0 10px; }
+  .adv-block { display: flex; flex-direction: column; gap: 8px; }
+  .adv-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .adv-head b { font-size: 12px; color: var(--text); }
+  .adv-head span { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .state-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .state-row .dy-select { min-width: 0; }
+  .state-row [data-state-val] { flex: none; width: 82px; }
+  .state-row [data-state-path-custom] { flex: 1 1 100%; }
+  .regex-row [data-regex-val] { flex: 1; min-width: 140px; }
+  .act-row { padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: rgba(148, 163, 184, .03); display: flex; flex-direction: column; gap: 6px; }
+  .act-row .rowline { gap: 6px; }
+  .act-index { gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
   #route-list > .rowline + .rowline, #skill-map > .rowline + .rowline { margin-top: 6px; }
 
   /* ---------- keyword editor ---------- */
@@ -2521,6 +2552,22 @@
   var RULES = [];
   var ACT_TYPES = { click: "点击标签", wait: "等待", log: "写日志", stop: "暂停挂机" };
   var OPS = ["<", "<=", ">", ">=", "==", "!="];
+  var STATE_FIELDS = [
+    ["battle.selfHp", "战斗中 · 自身生命"],
+    ["battle.selfMaxHp", "战斗中 · 生命上限"],
+    ["battle.selfMp", "战斗中 · 自身魔力"],
+    ["battle.selfMaxMp", "战斗中 · 魔力上限"],
+    ["battle.enemyHp", "战斗中 · 敌人生命"],
+    ["battle.enemyMaxHp", "战斗中 · 敌人生命上限"],
+    ["stats.hp", "属性面板 · 生命"],
+    ["stats.hpMax", "属性面板 · 生命上限"],
+    ["stats.mp", "属性面板 · 魔力"],
+    ["stats.mpMax", "属性面板 · 魔力上限"],
+    ["stats.level", "属性面板 · 等级"],
+    ["stats.exp", "属性面板 · 经验"],
+    ["stats.gold", "属性面板 · 金币"],
+    ["runtimeMs", "当前页面运行时长（毫秒）"]
+  ];
 
   function actType(a) {
     if (a.click !== undefined) return "click";
@@ -2551,13 +2598,15 @@
       var ov = cfg.overrides || {};
       var hasOv = Object.keys(ov).length > 0;
       $("#tabbody").innerHTML =
-        '<div class="card"><div class="muted">基于方案 <b>' + esc(a.profileId) + "</b>" + (hasOv ? " + 本地覆盖" : "") + "</div>" +
-        '<div class="rowline" style="margin-top:8px;flex-wrap:wrap">' +
-        '<button class="primary" data-act="rules-save">保存规则</button>' +
+        '<div class="card"><div class="rowline">' +
+        '<b>规则</b><span style="flex:1"></span>' +
         '<button data-act="rule-add">+ 新建规则</button>' +
+        '<button class="primary" data-act="rules-save">保存规则</button>' +
         "</div>" +
-        '<div id="rules-msg" class="muted" style="margin-top:6px">共 ' + RULES.length + " 条规则，改动后点「保存规则」生效</div></div>" +
-        '<div id="rules-list">' + RULES.map(ruleCard).join("") + "</div>";
+        '<div class="rule-hint">基于方案 <b>' + esc(a.profileId) + "</b>" + (hasOv ? " + 本地覆盖" : "") +
+        "；同一画面每条规则最多触发一次。</div>" +
+        '<div id="rules-msg" class="muted">共 ' + RULES.length + " 条规则，改动后点「保存规则」生效</div></div>" +
+        '<div id="rules-list">' + (RULES.length ? RULES.map(ruleCard).join("") : '<div class="card muted">还没有规则，点上方「+ 新建规则」。</div>') + "</div>";
     }).catch(function (err) {
       if (seq !== tabLoadSeq || TAB !== "rules" || SEL !== a.id) return;
       tabLoadError("加载规则失败：" + err.message);
@@ -2570,79 +2619,105 @@
     var when = r.when;
     var regs = when.regex || [];
     var states = when.state || [];
+    var advCount = states.length + regs.length;
     return (
       '<div class="card rule" data-card="' + i + '">' +
-      '<div class="rowline"><b>规则 ' + (i + 1) + "</b>" +
-      '<label class="c" style="margin:0"><input type="checkbox" data-rule="' + i + '" data-field="enabled"' + (r.enabled !== false ? " checked" : "") + "> 启用</label>" +
+      '<div class="rule-head"><b class="rule-title">规则 ' + (i + 1) + "</b>" +
+      '<label class="c"><input type="checkbox" data-rule="' + i + '" data-field="enabled"' + (r.enabled !== false ? " checked" : "") + "> 启用</label>" +
       '<span style="flex:1"></span>' +
-      '<button class="sm danger" data-act="rule-del" data-i="' + i + '">删除</button></div>' +
+      '<button class="sm danger" data-act="rule-del" data-i="' + i + '">删除规则</button></div>' +
       '<div class="grid2">' +
-      '<label class="f"><span>优先级（数字大先执行）</span><input type="number" data-rule="' + i + '" data-field="priority" value="' + esc(r.priority === undefined ? 0 : r.priority) + '"></label>' +
-      '<label class="f"><span>冷却 ms</span><input type="number" data-rule="' + i + '" data-field="cooldownMs" value="' + esc(r.cooldownMs === undefined ? 0 : r.cooldownMs) + '"></label>' +
+      '<label class="f"><span>优先级 <em>数字越大越先执行</em></span><input type="number" data-rule="' + i + '" data-field="priority" value="' + esc(r.priority === undefined ? 0 : r.priority) + '"></label>' +
+      '<label class="f"><span>冷却时间（毫秒）</span><input type="number" min="0" data-rule="' + i + '" data-field="cooldownMs" value="' + esc(r.cooldownMs === undefined ? 0 : r.cooldownMs) + '"></label>' +
       "</div>" +
-      '<div class="sec"><div class="sech">触发条件（全部满足）</div>' +
-      '<label class="f"><span>屏幕上出现这些文字（逗号分隔，可留空）</span><input data-rule="' + i + '" data-field="when.has" value="' + esc((when.has || []).join(",")) + '"></label>' +
-      '<label class="f"><span>屏幕上不出现这些文字</span><input data-rule="' + i + '" data-field="when.missing" value="' + esc((when.missing || []).join(",")) + '"></label>' +
+      '<div class="rule-section"><div class="rule-section-head"><b>触发条件</b><span>以下条件全部满足后才执行动作</span></div>' +
+      '<label class="f"><span>屏幕包含这些文字 <em>逗号分隔，可留空</em></span><input data-rule="' + i + '" data-field="when.has" value="' + esc((when.has || []).join(",")) + '" placeholder="例如：安全提示, 拾取"></label>' +
+      '<label class="f"><span>屏幕不包含这些文字 <em>逗号分隔，可留空</em></span><input data-rule="' + i + '" data-field="when.missing" value="' + esc((when.missing || []).join(",")) + '" placeholder="例如：战斗中"></label>' +
       '<div class="grid2">' +
-      '<label class="f"><span>每 N 毫秒最多触发一次</span><input type="number" data-rule="' + i + '" data-field="when.everyMs" value="' + esc(when.everyMs || 0) + '"></label>' +
-      '<label class="c" style="align-self:end"><input type="checkbox" data-rule="' + i + '" data-field="when.once"' + (when.once ? " checked" : "") + "> 只触发一次</label>" +
+      '<label class="f"><span>触发间隔（毫秒） <em>0 = 不限制</em></span><input type="number" min="0" data-rule="' + i + '" data-field="when.everyMs" value="' + esc(when.everyMs || 0) + '"></label>' +
+      '<label class="c rule-once"><input type="checkbox" data-rule="' + i + '" data-field="when.once"' + (when.once ? " checked" : "") + "> 只触发一次</label>" +
       "</div>" +
-      stateRows(i, states) +
-      regexRows(i, regs) +
+      '<details class="rule-adv"' + (advCount ? " open" : "") + ">" +
+      "<summary>高级条件（可选）" + (advCount ? " · 已设置 " + advCount + " 项" : " · 数值判断 / 正则匹配") + "</summary>" +
+      '<div class="adv-body">' + stateRows(i, states) + regexRows(i, regs) + "</div>" +
+      "</details>" +
       "</div>" +
-      '<div class="sec"><div class="sech">执行动作（按顺序）</div>' +
-      (r.then.length ? r.then.map(function (a, j) { return actRow(i, j, a); }).join("") : '<div class="muted">还没有动作</div>') +
-      '<div class="rowline"><button class="sm" data-act="act-add" data-i="' + i + '">+ 动作</button></div>' +
+      '<div class="rule-section"><div class="rule-section-head"><b>执行动作</b><span>满足条件后按顺序执行</span></div>' +
+      (r.then.length ? r.then.map(function (a, j) { return actRow(i, j, a); }).join("") : '<div class="muted">还没有动作，点下面按钮添加</div>') +
+      '<div class="rowline"><button class="sm" data-act="act-add" data-i="' + i + '">+ 添加动作</button></div>' +
       "</div></div>"
     );
   }
 
   function actRow(i, j, a) {
     var t = actType(a);
-    var out = '<div class="rowline" style="flex-wrap:wrap">' +
-      '<select data-rule="' + i + '" data-act="' + j + '" data-field="__type" style="max-width:110px">' +
+    var attrs = ' data-rule="' + i + '" data-act="' + j + '"';
+    var out = '<div class="act-row"><div class="rowline">' +
+      '<select' + attrs + ' data-field="__type" style="width:104px">' +
       Object.keys(ACT_TYPES).map(function (k) {
         return '<option value="' + k + '"' + (k === t ? " selected" : "") + ">" + ACT_TYPES[k] + "</option>";
       }).join("") + "</select>";
     if (t === "click") {
-      out += '<input data-rule="' + i + '" data-act="' + j + '" data-field="click" value="' + esc(a.click || "") + '" placeholder="标签文字" style="flex:1;min-width:120px">' +
-        '<label class="c" style="margin:0"><input type="checkbox" data-rule="' + i + '" data-act="' + j + '" data-field="contains"' + (a.contains ? " checked" : "") + "> 包含匹配</label>" +
-        '<input type="number" style="width:64px" title="第几个（0 起）" data-rule="' + i + '" data-act="' + j + '" data-field="index" value="' + esc(a.index || 0) + '">';
+      out += '<input' + attrs + ' data-field="click" value="' + esc(a.click || "") + '" placeholder="要点击的文字，如 进入世界" style="flex:1;min-width:100px">';
     } else if (t === "wait") {
-      out += '<input type="number" style="width:110px" data-rule="' + i + '" data-act="' + j + '" data-field="wait" value="' + esc(a.wait === 0 ? 0 : a.wait || 500) + '"><span class="muted">毫秒</span>';
+      out += '<input type="number"' + attrs + ' data-field="wait" value="' + esc(a.wait === 0 ? 0 : a.wait || 500) + '" style="width:100px"><span class="muted">毫秒</span>';
     } else if (t === "log") {
-      out += '<input data-rule="' + i + '" data-act="' + j + '" data-field="log" value="' + esc(a.log || "") + '" placeholder="日志内容，可用 {room} {battle.selfHp}" style="flex:1;min-width:140px">';
+      out += '<input' + attrs + ' data-field="log" value="' + esc(a.log || "") + '" placeholder="日志内容，可用 {room} {battle.selfHp}" style="flex:1;min-width:120px">';
     } else {
-      out += '<span class="muted">立刻暂停挂机</span>';
+      out += '<span class="muted" style="flex:1">立刻暂停挂机</span>';
     }
-    out += '<button class="sm danger" data-act="act-del" data-i="' + i + '" data-j="' + j + '">×</button></div>';
+    out += '<button class="sm danger" data-act="act-del" data-i="' + i + '" data-j="' + j + '" title="删除这个动作">×</button></div>';
+    if (t === "click") {
+      out += '<div class="rowline">' +
+        '<label class="c" style="margin:0"><input type="checkbox"' + attrs + ' data-field="contains"' + (a.contains ? " checked" : "") + "> 包含匹配</label>" +
+        '<label class="c act-index"><span>同文本第几个</span><input type="number" min="0" style="width:60px"' + attrs + ' data-field="index" value="' + esc(a.index || 0) + '" title="0 = 第一个"></label>' +
+        "</div>";
+    }
+    out += "</div>";
     return out;
   }
 
+  function statePathOptions(cur) {
+    cur = String(cur || "");
+    var known = STATE_FIELDS.some(function (f) { return f[0] === cur; });
+    var sel = known ? cur : (cur ? "__custom__" : "");
+    return '<option value="">选择状态字段…</option>' +
+      STATE_FIELDS.map(function (f) {
+        return '<option value="' + f[0] + '"' + (f[0] === sel ? " selected" : "") + ">" + esc(f[1]) + "（" + f[0] + "）</option>";
+      }).join("") +
+      '<option value="__custom__"' + (sel === "__custom__" ? " selected" : "") + ">自定义字段…</option>";
+  }
+
   function stateRows(i, states) {
-    var out = '<div class="f"><span>按数值判断（例如 生命 &lt; 100）</span>';
+    var out = '<div class="adv-block"><div class="adv-head"><b>数值条件</b><span>按状态字段的数值比较，例如「战斗中 · 自身生命」&lt; 100；字段读不到时条件不成立</span></div>';
     states.forEach(function (c, k) {
-      out += '<div class="rowline" data-state-row>' +
-        '<input data-state-path value="' + esc(c.path || "") + '" placeholder="battle.selfHp" style="flex:1">' +
-        '<select data-state-op style="width:70px">' +
+      var cur = String(c.path || "");
+      var known = STATE_FIELDS.some(function (f) { return f[0] === cur; });
+      var customVis = !!cur && !known;
+      out += '<div class="state-row" data-state-row>' +
+        '<select data-state-path style="flex:1 1 150px;width:auto">' + statePathOptions(cur) + "</select>" +
+        '<select data-state-op style="flex:none;width:66px">' +
         OPS.map(function (op) { return '<option' + (op === (c.op || "<") ? " selected" : "") + ">" + op + "</option>"; }).join("") +
         "</select>" +
-        '<input data-state-val value="' + esc(c.value === undefined ? "" : c.value) + '" style="width:80px">' +
-        '<button class="sm danger" data-act="state-del" data-i="' + i + '" data-k="' + k + '">×</button></div>';
+        '<input data-state-val value="' + esc(c.value === undefined ? "" : c.value) + '" placeholder="数值" style="flex:none;width:82px">' +
+        '<button class="sm danger" data-act="state-del" data-i="' + i + '" data-k="' + k + '" title="删除这个数值条件">×</button>' +
+        '<input data-state-path-custom value="' + esc(customVis ? cur : "") + '" placeholder="输入状态字段，例如 battle.enemyHp"' + (customVis ? "" : " hidden") + ">" +
+        "</div>";
     });
     out += '<button class="sm" data-act="state-add" data-i="' + i + '">+ 数值条件</button></div>';
     return out;
   }
 
   function regexRows(i, regs) {
-    var out = '<div class="f"><span>正则匹配（名字 + 表达式）</span>';
+    var out = '<div class="adv-block"><div class="adv-head"><b>正则条件</b><span>用正则表达式匹配当前屏幕全部文字；多条必须同时命中</span></div>';
     regs.forEach(function (reg, n) {
-      out += '<div class="rowline" data-regex-row>' +
-        '<input data-regex-key value="' + esc(reg.name) + '" style="width:90px">' +
-        '<input data-regex-val value="' + esc(reg.pattern) + '" style="flex:1">' +
-        '<button class="sm danger" data-act="regex-del" data-i="' + i + '" data-k="' + n + '">×</button></div>';
+      out += '<div class="rowline regex-row" data-regex-row>' +
+        '<input type="hidden" data-regex-key value="' + esc(reg.name) + '">' +
+        '<input data-regex-val value="' + esc(reg.pattern) + '" placeholder="正则表达式，例如 安全提示 或 等级:\\d+">' +
+        '<button class="sm danger" data-act="regex-del" data-i="' + i + '" data-k="' + n + '" title="删除这条正则">×</button></div>';
     });
-    out += '<button class="sm" data-act="regex-add" data-i="' + i + '">+ 正则</button></div>';
+    out += '<button class="sm" data-act="regex-add" data-i="' + i + '">+ 正则条件</button>' +
+      '<div class="rule-hint">不会写正则可以不用它：直接用上面的「屏幕包含文字」做普通文本匹配。</div></div>';
     return out;
   }
 
@@ -2652,8 +2727,10 @@
     var r = RULES[i];
     if (!card || !r) return;
     r.when.state = Array.prototype.map.call(card.querySelectorAll("[data-state-row]"), function (row) {
+      var sel = row.querySelector("[data-state-path]");
+      var custom = row.querySelector("[data-state-path-custom]");
       return {
-        path: row.querySelector("[data-state-path]").value,
+        path: sel.value === "__custom__" ? (custom ? custom.value : "") : sel.value,
         op: row.querySelector("[data-state-op]").value,
         value: row.querySelector("[data-state-val]").value
       };
@@ -3218,6 +3295,16 @@
   $("#tabbody").addEventListener("change", function (e) {
     var el = e.target;
     if (el.tagName !== "SELECT") return;
+    if (el.hasAttribute("data-state-path")) {
+      var row = el.closest("[data-state-row]");
+      var custom = row && row.querySelector("[data-state-path-custom]");
+      if (custom) {
+        var isCustom = el.value === "__custom__";
+        custom.hidden = !isCustom;
+        if (isCustom) custom.focus();
+      }
+      return;
+    }
     if (el.getAttribute("data-field") === "__type") {
       syncAll();
       applyRuleEdit(el);
