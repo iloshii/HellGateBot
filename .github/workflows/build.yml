@@ -29,7 +29,8 @@ jobs:
           if-no-files-found: error
 
   macos:
-    runs-on: macos-latest
+    # macos-latest（arm64）经常长时间排队，改用 Intel runner 交叉构建 arm64
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +38,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run dist:mac
+      - run: npm run dist:mac -- --arm64
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - uses: actions/upload-artifact@v4
